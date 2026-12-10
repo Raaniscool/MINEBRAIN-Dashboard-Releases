@@ -1,0 +1,32 @@
+MINEBRAIN DASHBOARD v0.2.0 - WINDOWS SETUP
+
+1. Extract this ZIP into:
+   C:\Users\<your-user>\Documents\MinecraftAI
+
+   It should create:
+   C:\Users\<your-user>\Documents\MinecraftAI\dashboard-v2
+
+2. Open PowerShell and run:
+   cd "$HOME\Documents\MinecraftAI\dashboard-v2"
+   .\scripts\build-windows.ps1
+
+3. The script installs dependencies, runs the tests, and builds both:
+   - dist\MINEBRAIN-Dashboard-0.2.0-Portable.exe
+   - dist\MINEBRAIN-Dashboard-0.2.0-Setup.exe (name may include architecture)
+
+4. For unzip-and-double-click use, copy the Portable EXE into a folder and run it.
+   For in-app GitHub updating, install the Setup version instead.
+
+5. Open Settings in the app and verify the MinecraftAI folder and Minecraft server folder.
+   The defaults use %USERPROFILE%\Documents, not OneDrive\Documents.
+
+6. Optional AI event feed:
+   From the MinecraftAI project root, run:
+   .\dashboard-v2\integration\install-telemetry.ps1
+   node --check .\src\body_agent.js
+
+IMPORTANT
+- The server console accepts commands only when Dashboard launched the Minecraft server.
+- A running server must be stopped before creating a world backup or changing server.properties.
+- The GitHub update feed is not configured until a separate public release repository is chosen.
+- The portable build does not update itself; use the Setup version for electron-updater support.

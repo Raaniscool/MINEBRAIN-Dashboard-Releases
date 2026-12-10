@@ -1,0 +1,639 @@
+"use strict";
+
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage } = require("electron");
+const { spawn, execFile } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const net = require("node:net");
+const { promisify } = require("node:util");
+const { pingMinecraft } = require("./lib/minecraft-status");
+const { readServerProperties, updatePropertiesFile, EDITABLE_KEYS } = require("./lib/server-properties");
+const { getSystemMetrics } = require("./lib/system-metrics");
+const packageInfo = require("./package.json");
+
+const execFileAsync = promisify(execFile);
+const PORTS = { minecraft: 25565, brain: 8765 };
+const TELEMETRY_PREFIX = "MINEBRAIN_DASHBOARD:";
+const LOG_LIMIT = 500;
+const managedProcesses = { server: null, brain: null, body: null };
+const processStatuses = {
+  server: { status: "stopped", detail: "Not running", managed: false, pid: null },
+  brain: { status: "stopped", detail: "Not running", managed: false, pid: null },
+  body: { status: "stopped", detail: "Not running", managed: false, pid: null }
+};
+const recentLogs = [];
+const recentTelemetry = [];
+let mainWindow = null;
+let tray = null;
+let allowQuit = false;
+let settings = null;
+let refreshTimer = null;
+let serverStartedAt = null;
+let lastMinecraftStatus = null;
+
+function defaultSettings() {
+  const home = os.homedir();
+  return {
+    projectDir: path.join(home, "Documents", "MinecraftAI"),
+    serverDir: path.join(home, "Documents", "MinecraftAI-Server-1.21.11"),
+    host: "127.0.0.1",
+    minecraftPort: 25565,
+    brainPort: 8765,
+    javaCommand: "java",
+    nodeCommand: "node",
+    baseline: true,
+    startServer: true,
+    backupsDir: path.join(home, "Documents", "MinecraftAI", "backups")
+  };
+}
+
+function settingsFile() {
+  return path.join(app.getPath("userData"), "settings.json");
+}
+
+function loadSettings() {
+  const defaults = defaultSettings();
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsFile(), "utf8"));
+    settings = { ...defaults, ...parsed };
+    // Fix the old OneDrive default only when the non-OneDrive project exists.
+    const directProject = defaults.projectDir;
+    const oldProject = path.join(os.homedir(), "OneDrive", "Documents", "MinecraftAI");
+    if (path.resolve(settings.projectDir) === path.resolve(oldProject) && fs.existsSync(path.join(directProject, "src", "body_agent.js"))) {
+      settings.projectDir = directProject;
+    }
+    const directServer = defaults.serverDir;
+    const oldServer = path.join(os.homedir(), "OneDrive", "Documents", "MinecraftAI-Server-1.21.11");
+    if (path.resolve(settings.serverDir) === path.resolve(oldServer) && fs.existsSync(path.join(directServer, "server.jar"))) {
+      settings.serverDir = directServer;
+    }
+    if (!settings.backupsDir) settings.backupsDir = path.join(settings.projectDir, "backups");
+  } catch {
+    settings = defaults;
+  }
+  saveSettings();
+}
+
+function saveSettings() {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+  fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+}
+
+function send(channel, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
+}
+
+function pushLog(source, message, level = "info") {
+  const item = { source, message: String(message).slice(0, 3000), level, timestamp: new Date().toISOString() };
+  recentLogs.push(item);
+  if (recentLogs.length > LOG_LIMIT) recentLogs.splice(0, recentLogs.length - LOG_LIMIT);
+  send("app:log", item);
+}
+
+function pushTelemetry(event) {
+  const item = {
+    eventType: String(event.event_type || event.type || "event"),
+    timestamp: event.timestamp || new Date().toISOString(),
+    data: event
+  };
+  recentTelemetry.push(item);
+  if (recentTelemetry.length > LOG_LIMIT) recentTelemetry.splice(0, recentTelemetry.length - LOG_LIMIT);
+  send("app:telemetry", item);
+}
+
+function sendStatus() {
+  send("app:status", {
+    processes: structuredClone(processStatuses),
+    settings: structuredClone(settings),
+    logs: recentLogs.slice(-160),
+    telemetry: recentTelemetry.slice(-160),
+    serverStartedAt
+  });
+}
+
+function updateProcess(name, status, detail, managed = false, pid = null) {
+  processStatuses[name] = { status, detail, managed, pid };
+  send("app:status", { processes: structuredClone(processStatuses), settings: structuredClone(settings), serverStartedAt });
+}
+
+function processLine(name, line, level = "info") {
+  const text = String(line || "").trimEnd();
+  if (!text) return;
+  if (name === "body" && text.startsWith(TELEMETRY_PREFIX)) {
+    const raw = text.slice(TELEMETRY_PREFIX.length);
+    try {
+      pushTelemetry(JSON.parse(raw));
+    } catch {
+      pushLog(name, `Invalid telemetry JSON: ${raw}`, "warning");
+    }
+    return;
+  }
+  pushLog(name, text, level);
+  if (name === "body" && /\bspawned\b|connected to python neural brain/i.test(text)) {
+    updateProcess("body", "online", "MINEBRAIN body is connected and running", Boolean(managedProcesses.body), managedProcesses.body && managedProcesses.body.pid || null);
+  }
+}
+
+function attachOutput(name, child) {
+  for (const [streamName, stream] of [["stdout", child.stdout], ["stderr", child.stderr]]) {
+    if (!stream) continue;
+    let pending = "";
+    stream.setEncoding("utf8");
+    stream.on("data", chunk => {
+      pending += chunk;
+      const lines = pending.split(/\r?\n/);
+      pending = lines.pop() || "";
+      for (const line of lines) processLine(name, line, streamName === "stderr" ? "warning" : "info");
+    });
+    stream.on("end", () => { if (pending) processLine(name, pending, streamName === "stderr" ? "warning" : "info"); });
+  }
+}
+
+function spawnManaged(name, command, args, cwd, env = {}) {
+  if (managedProcesses[name] && !managedProcesses[name].killed) return managedProcesses[name];
+  const child = spawn(command, args, {
+    cwd,
+    env: { ...process.env, ...env },
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "pipe"]
+  });
+  managedProcesses[name] = child;
+  updateProcess(name, "starting", `Starting ${command}`, true, child.pid || null);
+  pushLog("dashboard", `${name} process started (PID ${child.pid || "pending"}).`);
+  attachOutput(name, child);
+  child.once("error", error => {
+    processLine(name, `Process error: ${error.message}`, "error");
+    managedProcesses[name] = null;
+    updateProcess(name, "error", error.message, false, null);
+  });
+  child.once("exit", (code, signal) => {
+    processLine(name, `Process exited (code ${code === null ? "null" : code}, signal ${signal || "none"}).`, code === 0 ? "info" : "warning");
+    if (managedProcesses[name] === child) managedProcesses[name] = null;
+    updateProcess(name, code === 0 ? "stopped" : "error", `Exited with code ${code}`, false, null);
+  });
+  return child;
+}
+
+function checkPort(port, host = settings.host) {
+  return new Promise(resolve => {
+    const socket = net.createConnection({ host, port });
+    const done = value => { socket.destroy(); resolve(value); };
+    socket.setTimeout(700, () => done(false));
+    socket.once("connect", () => done(true));
+    socket.once("error", () => done(false));
+  });
+}
+
+async function waitForPort(port, processName, timeoutMs = 90000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (managedProcesses[processName] === null && processStatuses[processName].status === "error") {
+      throw new Error(`${processName} process exited before its port became ready.`);
+    }
+    if (await checkPort(port)) return true;
+    await new Promise(resolve => setTimeout(resolve, 600));
+  }
+  throw new Error(`${processName} did not open port ${port} before timeout.`);
+}
+
+async function findExternalBody() {
+  if (process.platform !== "win32") {
+    try {
+      const { stdout } = await execFileAsync("pgrep", ["-af", "body_agent.js"], { timeout: 2500 });
+      const lines = stdout.split(/\r?\n/).filter(line => /body_agent\.js/.test(line));
+      return lines.length ? lines[0] : null;
+    } catch { return null; }
+  }
+  const script = "$p = Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" | Where-Object { $_.CommandLine -match 'body_agent\\.js' } | Select-Object -First 1; if ($p) { [pscustomobject]@{ ProcessId = $p.ProcessId; CommandLine = $p.CommandLine } | ConvertTo-Json -Compress }";
+  try {
+    const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 4000, windowsHide: true });
+    return stdout.trim() ? JSON.parse(stdout.trim()) : null;
+  } catch { return null; }
+}
+
+async function startServer() {
+  if (managedProcesses.server && !managedProcesses.server.killed) {
+    updateProcess("server", "online", "Minecraft server is managed by Dashboard", true, managedProcesses.server.pid || null);
+    return;
+  }
+  if (await checkPort(Number(settings.minecraftPort))) {
+    updateProcess("server", "external", "Minecraft server is already running outside Dashboard", false, null);
+    if (!serverStartedAt) serverStartedAt = null;
+    return;
+  }
+  if (!settings.startServer) throw new Error("Minecraft server is offline. Enable server startup in Settings or start it separately.");
+  const serverDir = path.resolve(settings.serverDir);
+  const jarPath = path.join(serverDir, "server.jar");
+  if (!fs.existsSync(serverDir)) throw new Error(`Server folder not found: ${serverDir}`);
+  if (!fs.existsSync(jarPath)) throw new Error(`server.jar not found in: ${serverDir}`);
+  spawnManaged("server", settings.javaCommand || "java", ["-Xms1G", "-Xmx2G", "-jar", "server.jar", "nogui"], serverDir);
+  updateProcess("server", "starting", "Waiting for Minecraft server port…", true, managedProcesses.server && managedProcesses.server.pid);
+  await waitForPort(Number(settings.minecraftPort), "server", 150000);
+  serverStartedAt = Date.now();
+  updateProcess("server", "online", "Minecraft Java server is accepting connections", true, managedProcesses.server && managedProcesses.server.pid);
+}
+
+async function startBrain(baseline = settings.baseline) {
+  if (managedProcesses.brain && !managedProcesses.brain.killed) {
+    updateProcess("brain", "online", "Python brain is managed by Dashboard", true, managedProcesses.brain.pid || null);
+    return;
+  }
+  if (await checkPort(Number(settings.brainPort))) {
+    updateProcess("brain", "external", "Python brain is already running outside Dashboard", false, null);
+    return;
+  }
+  const projectDir = path.resolve(settings.projectDir);
+  const python = path.join(projectDir, ".venv", "Scripts", "python.exe");
+  if (!fs.existsSync(projectDir)) throw new Error(`Project folder not found: ${projectDir}`);
+  if (!fs.existsSync(python)) throw new Error(`Python virtual environment not found: ${python}`);
+  const args = ["-m", "brain.server"];
+  if (baseline) args.push("--baseline");
+  spawnManaged("brain", python, args, projectDir);
+  updateProcess("brain", "starting", "Waiting for Python brain…", true, managedProcesses.brain && managedProcesses.brain.pid);
+  await waitForPort(Number(settings.brainPort), "brain", 45000);
+  updateProcess("brain", "online", baseline ? "Connected · baseline mode" : "Connected · training mode", true, managedProcesses.brain && managedProcesses.brain.pid);
+}
+
+async function startBody() {
+  if (managedProcesses.body && !managedProcesses.body.killed) return;
+  const existing = await findExternalBody();
+  if (existing) {
+    const pid = typeof existing === "object" ? existing.ProcessId : null;
+    updateProcess("body", "external", "MINEBRAIN body is already running outside Dashboard", false, pid);
+    pushLog("dashboard", "Detected an existing body_agent.js process. Skipped duplicate launch.");
+    return;
+  }
+  if (!await checkPort(Number(settings.brainPort))) throw new Error(`Python brain is not listening on ${settings.host}:${settings.brainPort}.`);
+  const projectDir = path.resolve(settings.projectDir);
+  const bodyPath = path.join(projectDir, "src", "body_agent.js");
+  if (!fs.existsSync(bodyPath)) throw new Error(`Body agent not found: ${bodyPath}`);
+  const child = spawnManaged("body", settings.nodeCommand || "node", [path.join("src", "body_agent.js")], projectDir, {
+    MINEBRAIN_DASHBOARD: "1"
+  });
+  updateProcess("body", "starting", "Node body process started; waiting for spawn telemetry…", true, child.pid || null);
+}
+
+async function startAll(options = {}) {
+  settings.baseline = typeof options.baseline === "boolean" ? options.baseline : settings.baseline;
+  saveSettings();
+  try {
+    await startServer();
+    await startBrain(settings.baseline);
+    await startBody();
+    sendStatus();
+    return { ok: true };
+  } catch (error) {
+    pushLog("dashboard", `Startup stopped: ${error.message}`, "error");
+    return { ok: false, error: error.message };
+  }
+}
+
+async function startOne(name) {
+  if (name === "server") return startServer();
+  if (name === "brain") return startBrain(settings.baseline);
+  if (name === "body") return startBody();
+  throw new Error(`Unknown process: ${name}`);
+}
+
+async function stopOne(name) {
+  const child = managedProcesses[name];
+  if (!child || child.killed) {
+    if (processStatuses[name].status === "external") throw new Error(`${name} is running outside Dashboard. Stop it from the terminal that launched it.`);
+    updateProcess(name, "stopped", "Not running", false, null);
+    return;
+  }
+  updateProcess(name, "stopping", "Stopping process…", true, child.pid || null);
+  if (name === "server" && child.stdin && child.stdin.writable) {
+    // Ask Minecraft to save and shut down cleanly instead of terminating the JVM.
+    child.stdin.write("stop\n");
+    const exited = await Promise.race([
+      new Promise(resolve => child.once("exit", () => resolve(true))),
+      new Promise(resolve => setTimeout(() => resolve(false), 20000))
+    ]);
+    if (!exited) throw new Error("Minecraft has not exited after the graceful stop command. It is still running; check the server console before trying again.");
+    return;
+  }
+  const exited = new Promise(resolve => child.once("exit", () => resolve(true)));
+  child.kill();
+  await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 3500))]);
+}
+
+async function restartOne(name) {
+  if (processStatuses[name].status === "external") throw new Error(`${name} is running outside Dashboard. Stop it in its original terminal before restarting from Dashboard.`);
+  await stopOne(name);
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await startOne(name);
+}
+
+async function stopAll() {
+  const errors = [];
+  for (const name of ["body", "brain", "server"]) {
+    try { await stopOne(name); } catch (error) { errors.push(`${name}: ${error.message}`); }
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+  return { ok: true };
+}
+
+function readAllLogs() {
+  return recentLogs.slice(-250);
+}
+
+async function getServerStatus() {
+  try {
+    const info = await pingMinecraft({ host: settings.host, port: Number(settings.minecraftPort), timeoutMs: 1000 });
+    lastMinecraftStatus = info;
+    if (processStatuses.server.status === "stopped" || processStatuses.server.status === "error") {
+      updateProcess("server", "external", "Minecraft server detected on the network", false, null);
+    } else if (processStatuses.server.status !== "starting" && processStatuses.server.status !== "stopping") {
+      updateProcess("server", processStatuses.server.managed ? "online" : "external", "Minecraft Java server responded to status ping", processStatuses.server.managed, processStatuses.server.pid);
+    }
+    return info;
+  } catch {
+    lastMinecraftStatus = null;
+    if (!managedProcesses.server && processStatuses.server.status !== "stopped") updateProcess("server", "stopped", "Minecraft server is offline", false, null);
+    return { online: false, playersOnline: 0, playersMax: 0, players: [], version: "Offline", motd: "" };
+  }
+}
+
+async function getSnapshot() {
+  const serverStatus = await getServerStatus();
+  const brainOnline = await checkPort(Number(settings.brainPort));
+  if (brainOnline && processStatuses.brain.status === "stopped") updateProcess("brain", "external", "Python brain detected on port", false, null);
+  if (!brainOnline && !managedProcesses.brain && processStatuses.brain.status === "external") updateProcess("brain", "stopped", "Python brain is offline", false, null);
+  if (!managedProcesses.body) {
+    const externalBody = await findExternalBody();
+    if (externalBody && processStatuses.body.status === "stopped") {
+      updateProcess("body", "external", "Existing body_agent.js process detected", false, typeof externalBody === "object" ? externalBody.ProcessId : null);
+    } else if (!externalBody && processStatuses.body.status === "external") {
+      updateProcess("body", "stopped", "Body agent is offline", false, null);
+    }
+  }
+  const props = readServerProperties(settings.serverDir);
+  return {
+    processes: structuredClone(processStatuses),
+    server: serverStatus,
+    properties: props.values,
+    propertiesExist: props.exists,
+    system: getSystemMetrics(),
+    settings: structuredClone(settings),
+    logs: readAllLogs(),
+    telemetry: recentTelemetry.slice(-160),
+    serverStartedAt
+  };
+}
+
+async function getNodeCommand() {
+  if (settings.nodeCommand) return settings.nodeCommand;
+  return "node";
+}
+
+async function runServerCommand(command) {
+  const text = String(command || "").trim();
+  if (!text) throw new Error("Enter a server command first.");
+  if (text.length > 240) throw new Error("Server command is too long.");
+  const child = managedProcesses.server;
+  if (!child || child.killed || !child.stdin || !child.stdin.writable) {
+    throw new Error("The server console can send commands only when Dashboard started the server. External servers need RCON enabled, which is not configured here.");
+  }
+  child.stdin.write(`${text}\n`);
+  pushLog("console", `> ${text}`);
+  return { ok: true };
+}
+
+function safeBackupName() {
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}${String(d.getSeconds()).padStart(2, "0")}`;
+  return `world-${stamp}.zip`;
+}
+
+async function createBackup() {
+  if (await checkPort(Number(settings.minecraftPort))) {
+    throw new Error("Stop the Minecraft server before creating a backup. This avoids copying a world while it is changing.");
+  }
+  const serverDir = path.resolve(settings.serverDir);
+  const properties = readServerProperties(serverDir).values;
+  const worldName = String(properties["level-name"] || "world");
+  if (worldName.includes("..") || path.isAbsolute(worldName) || /[\\/:]/.test(worldName)) throw new Error("The level-name in server.properties is not a safe folder name.");
+  const worldDir = path.join(serverDir, worldName);
+  if (!fs.existsSync(worldDir) || !fs.statSync(worldDir).isDirectory()) throw new Error(`World folder not found: ${worldDir}`);
+  const backupDir = path.resolve(settings.backupsDir || path.join(settings.projectDir, "backups"));
+  fs.mkdirSync(backupDir, { recursive: true });
+  const archivePath = path.join(backupDir, safeBackupName());
+  if (process.platform === "win32") {
+    const quotePs = value => `'${String(value).replace(/'/g, "''")}'`;
+    const script = `Compress-Archive -Path ${quotePs(path.join(worldDir, "*"))} -DestinationPath ${quotePs(archivePath)} -CompressionLevel Optimal`;
+    await execFileAsync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], { timeout: 20 * 60 * 1000, windowsHide: true, maxBuffer: 1024 * 1024 * 8 });
+  } else {
+    await execFileAsync("zip", ["-qr", archivePath, worldName], { cwd: serverDir, timeout: 20 * 60 * 1000 });
+  }
+  pushLog("backup", `Created world backup: ${archivePath}`);
+  return { ok: true, path: archivePath, backups: listBackups() };
+}
+
+function listBackups() {
+  const dir = path.resolve(settings.backupsDir || path.join(settings.projectDir, "backups"));
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.toLowerCase().endsWith(".zip"))
+    .map(entry => {
+      const fullPath = path.join(dir, entry.name);
+      const stat = fs.statSync(fullPath);
+      return { name: entry.name, path: fullPath, sizeBytes: stat.size, modifiedAt: stat.mtime.toISOString() };
+    })
+    .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt));
+}
+
+function saveServerProperties(changes) {
+  if (processStatuses.server.status === "online" || processStatuses.server.status === "external" || processStatuses.server.status === "starting") {
+    throw new Error("Stop the Minecraft server before saving server.properties. Restart the server to apply changes.");
+  }
+  const validated = {};
+  for (const [key, rawValue] of Object.entries(changes || {})) {
+    if (!EDITABLE_KEYS.includes(key)) throw new Error(`Unsupported server property: ${key}`);
+    const value = String(rawValue);
+    if (key === "motd") {
+      if (value.length > 255 || /[\r\n]/.test(value)) throw new Error("MOTD must be 255 characters or fewer and cannot contain line breaks.");
+      validated[key] = value;
+    } else if (key === "gamemode") {
+      if (!["survival", "creative", "adventure", "spectator", "0", "1", "2", "3"].includes(value.toLowerCase())) throw new Error("Game mode must be survival, creative, adventure, or spectator.");
+      validated[key] = value.toLowerCase();
+    } else if (key === "difficulty") {
+      if (!["peaceful", "easy", "normal", "hard", "0", "1", "2", "3"].includes(value.toLowerCase())) throw new Error("Difficulty must be peaceful, easy, normal, or hard.");
+      validated[key] = value.toLowerCase();
+    } else if (["max-players", "view-distance", "simulation-distance", "spawn-protection"].includes(key)) {
+      const number = Number(value);
+      const minimum = key === "spawn-protection" ? 0 : 1;
+      const maximum = key === "max-players" ? 1000 : key === "spawn-protection" ? 64 : 32;
+      if (!Number.isInteger(number) || number < minimum || number > maximum) throw new Error(`${key} must be a whole number from ${minimum} to ${maximum}.`);
+      validated[key] = String(number);
+    } else if (["white-list", "pvp", "allow-nether"].includes(key)) {
+      if (!["true", "false"].includes(value.toLowerCase())) throw new Error(`${key} must be true or false.`);
+      validated[key] = value.toLowerCase();
+    }
+  }
+  const values = updatePropertiesFile(path.resolve(settings.serverDir), validated);
+  pushLog("settings", "Updated server.properties. Restart the server to apply the changes.");
+  return values;
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1080,
+    minHeight: 700,
+    backgroundColor: "#0b1018",
+    title: "MINEBRAIN Dashboard",
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  mainWindow.loadFile(path.join(__dirname, "index.html"));
+  mainWindow.once("ready-to-show", () => mainWindow.show());
+  mainWindow.on("close", event => {
+    if (!allowQuit) {
+      event.preventDefault();
+      mainWindow.hide();
+      pushLog("dashboard", "Window hidden. MINEBRAIN Dashboard remains in the system tray.");
+    }
+  });
+}
+
+function createTray() {
+  try {
+    const iconPath = path.join(__dirname, "assets", "tray.png");
+    const icon = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip("MINEBRAIN Dashboard");
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: "Open Dashboard", click: () => mainWindow && mainWindow.show() },
+      { label: "Stop all managed processes", click: () => stopAll().catch(error => pushLog("dashboard", error.message, "warning")) },
+      { type: "separator" },
+      { label: "Quit Dashboard", click: () => { allowQuit = true; app.quit(); } }
+    ]));
+    tray.on("double-click", () => mainWindow && mainWindow.show());
+  } catch (error) {
+    pushLog("dashboard", `System tray unavailable: ${error.message}`, "warning");
+  }
+}
+
+function configureUpdater() {
+  if (process.env.PORTABLE_EXECUTABLE_DIR) {
+    updateState = { status: "portable", message: "This is the portable build. Replace the portable EXE manually to update, or install the NSIS version for in-app updates." };
+    return;
+  }
+  const configuredFeed = packageInfo.minebrainUpdate || {};
+  const owner = String(process.env.MINEBRAIN_UPDATE_OWNER || configuredFeed.owner || "").trim();
+  const repo = String(process.env.MINEBRAIN_UPDATE_REPO || configuredFeed.repo || "").trim();
+  if (!owner || !repo || !app.isPackaged) {
+    updateState = { status: "not-configured", message: "GitHub Releases not configured yet. Set MINEBRAIN_UPDATE_OWNER and MINEBRAIN_UPDATE_REPO before building a release." };
+    return;
+  }
+  try {
+    const { autoUpdater } = require("electron-updater");
+    autoUpdater.autoDownload = false;
+    autoUpdater.setFeedURL({ provider: "github", owner, repo, private: false });
+    autoUpdater.on("checking-for-update", () => { updateState = { status: "checking", message: "Checking GitHub Releases…" }; send("app:update", updateState); });
+    autoUpdater.on("update-available", info => { updateState = { status: "available", message: `Version ${info.version} is available.`, version: info.version }; send("app:update", updateState); });
+    autoUpdater.on("update-not-available", () => { updateState = { status: "current", message: "You're on the latest dashboard release." }; send("app:update", updateState); });
+    autoUpdater.on("error", error => { updateState = { status: "error", message: error.message }; send("app:update", updateState); });
+    autoUpdater.on("download-progress", progress => { updateState = { status: "downloading", message: `Downloading update: ${Math.round(progress.percent)}%`, percent: progress.percent }; send("app:update", updateState); });
+    autoUpdater.on("update-downloaded", () => { updateState = { status: "downloaded", message: "Update downloaded. Restart to install it." }; send("app:update", updateState); });
+    updaterInstance = autoUpdater;
+  } catch (error) {
+    updateState = { status: "error", message: `Updater could not load: ${error.message}` };
+  }
+}
+
+let updaterInstance = null;
+
+ipcMain.handle("app:get-state", async () => getSnapshot());
+ipcMain.handle("process:start-all", (_event, options) => startAll(options || {}));
+ipcMain.handle("process:start", (_event, name) => startOne(name));
+ipcMain.handle("process:stop", (_event, name) => stopOne(name));
+ipcMain.handle("process:restart", (_event, name) => restartOne(name));
+ipcMain.handle("process:stop-all", () => stopAll());
+ipcMain.handle("server:command", (_event, command) => runServerCommand(command));
+ipcMain.handle("server:save-properties", (_event, changes) => saveServerProperties(changes));
+ipcMain.handle("backup:list", () => listBackups());
+ipcMain.handle("backup:create", () => createBackup());
+ipcMain.handle("backup:open-folder", async () => {
+  fs.mkdirSync(path.resolve(settings.backupsDir), { recursive: true });
+  return shell.openPath(path.resolve(settings.backupsDir));
+});
+ipcMain.handle("settings:save", (_event, updates) => {
+  const next = { ...settings };
+  const oldDefaultBackups = path.resolve(settings.projectDir, "backups");
+  for (const key of ["projectDir", "serverDir", "backupsDir", "host", "minecraftPort", "brainPort", "javaCommand", "nodeCommand", "baseline", "startServer"]) {
+    if (Object.prototype.hasOwnProperty.call(updates || {}, key)) next[key] = updates[key];
+  }
+  for (const key of ["projectDir", "serverDir", "backupsDir"]) {
+    next[key] = path.resolve(String(next[key] || ""));
+  }
+  if (updates && updates.projectDir && path.resolve(settings.backupsDir) === oldDefaultBackups && !updates.backupsDir) {
+    next.backupsDir = path.join(next.projectDir, "backups");
+  }
+  next.minecraftPort = Number(next.minecraftPort) || 25565;
+  next.brainPort = Number(next.brainPort) || 8765;
+  if (!next.host || typeof next.host !== "string") next.host = "127.0.0.1";
+  settings = next;
+  saveSettings();
+  pushLog("settings", "Dashboard settings saved.");
+  sendStatus();
+  return settings;
+});
+ipcMain.handle("settings:check-paths", () => {
+  const projectDir = path.resolve(settings.projectDir);
+  const serverDir = path.resolve(settings.serverDir);
+  return {
+    projectDir: { path: projectDir, exists: fs.existsSync(projectDir), bodyAgent: fs.existsSync(path.join(projectDir, "src", "body_agent.js")), pythonEnvironment: fs.existsSync(path.join(projectDir, ".venv", "Scripts", "python.exe")) },
+    serverDir: { path: serverDir, exists: fs.existsSync(serverDir), serverJar: fs.existsSync(path.join(serverDir, "server.jar")), properties: fs.existsSync(path.join(serverDir, "server.properties")) },
+    backupsDir: { path: path.resolve(settings.backupsDir), exists: fs.existsSync(path.resolve(settings.backupsDir)) }
+  };
+});
+ipcMain.handle("settings:browse", async (_event, type) => {
+  const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory", "createDirectory"] });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const key = type === "serverDir" ? "serverDir" : type === "backupsDir" ? "backupsDir" : "projectDir";
+  settings[key] = result.filePaths[0];
+  saveSettings();
+  sendStatus();
+  return result.filePaths[0];
+});
+ipcMain.handle("app:check-updates", async () => {
+  if (!updaterInstance) return updateState;
+  updateState = { status: "checking", message: "Checking GitHub Releases…" };
+  send("app:update", updateState);
+  await updaterInstance.checkForUpdates();
+  return updateState;
+});
+ipcMain.handle("app:download-update", async () => {
+  if (!updaterInstance) throw new Error("GitHub Releases updater is not configured for this build.");
+  return updaterInstance.downloadUpdate();
+});
+ipcMain.handle("app:install-update", () => {
+  if (!updaterInstance) throw new Error("Updater is not configured.");
+  updaterInstance.quitAndInstall();
+});
+ipcMain.handle("app:open-path", (_event, target) => shell.openPath(String(target || "")));
+
+app.whenReady().then(() => {
+  loadSettings();
+  createWindow();
+  createTray();
+  configureUpdater();
+  refreshTimer = setInterval(() => {
+    getSnapshot().then(snapshot => send("app:snapshot", snapshot)).catch(error => pushLog("dashboard", error.message, "warning"));
+  }, 2500);
+  app.on("activate", () => { if (mainWindow) mainWindow.show(); else createWindow(); });
+});
+
+app.on("before-quit", () => {
+  if (refreshTimer) clearInterval(refreshTimer);
+  if (tray) tray.destroy();
+});

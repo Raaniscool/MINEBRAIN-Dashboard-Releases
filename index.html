@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MINEBRAIN Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">M</div>
+        <div><div class="brand-name">MINEBRAIN</div><div class="brand-subtitle">SERVER CONTROL CENTER</div></div>
+      </div>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav id="navigation">
+        <button class="nav-item active" data-page="overview"><span>▦</span> Overview</button>
+        <button class="nav-item" data-page="server"><span>▤</span> Server</button>
+        <button class="nav-item" data-page="ai"><span>◈</span> AI Monitor</button>
+        <button class="nav-item" data-page="backups"><span>▣</span> Backups</button>
+        <button class="nav-item" data-page="system"><span>⌁</span> System</button>
+        <button class="nav-item" data-page="settings"><span>⚙</span> Settings</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-status"><span class="status-dot" id="overall-dot"></span><div><strong id="overall-label">Checking services</strong><small id="overall-detail">Connecting to local services</small></div></div>
+        <div class="sidebar-version">DASHBOARD 0.2.0</div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <div><div class="eyebrow">LOCAL CONTROL PANEL</div><h1 id="page-title">Overview</h1></div>
+        <div class="topbar-actions"><span class="clock" id="clock">--:--:--</span><button class="button button-quiet" id="check-updates">Check updates</button><button class="button button-danger-soft" id="stop-all">Stop all</button><button class="button button-primary" id="start-all">▶ Start all</button></div>
+      </header>
+      <div id="app-root" class="content"></div>
+      <footer class="footer"><span>Runs locally on this computer</span><span id="footer-state">Waiting for first status check</span></footer>
+    </main>
+  </div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>

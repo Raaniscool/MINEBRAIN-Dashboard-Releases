@@ -1,0 +1,28 @@
+{
+  "name": "minebrain-dashboard",
+  "productName": "MINEBRAIN Dashboard",
+  "version": "0.2.1",
+  "description": "A desktop control center for a local Minecraft Java server and MINEBRAIN.",
+  "main": "main.js",
+  "author": "Raaniscool",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist:win": "electron-builder --config electron-builder.config.js --win nsis portable",
+    "dist:win:installer": "electron-builder --config electron-builder.config.js --win nsis",
+    "dist:win:portable": "electron-builder --config electron-builder.config.js --win portable",
+    "release:win": "electron-builder --config electron-builder.config.js --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "minebrainUpdate": {
+    "owner": "Raaniscool",
+    "repo": "MINEBRAIN-Dashboard-Releases"
+  }
+}
