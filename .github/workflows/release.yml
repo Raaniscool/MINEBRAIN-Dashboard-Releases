@@ -9,7 +9,6 @@ on:
 permissions:
   contents: write
 
-# Do not let two workflows replace the same release assets at once.
 concurrency:
   group: minebrain-dashboard-release-${{ github.ref }}
   cancel-in-progress: false
@@ -32,32 +31,61 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build installer and updater metadata
-        run: npm run release:win
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Build only. Do not let electron-builder publish concurrently:
+      # that caused a duplicate-release 422 when it tried to upload the EXE
+      # and blockmap at the same time.
+      - name: Build NSIS installer without publishing
+        run: npm run dist:win:installer -- --publish never
 
-      - name: Verify installer and updater metadata exist
+      - name: Generate updater manifest
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path dist -File | Where-Object { $_.Name.EndsWith(".exe", [System.StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'MINEBRAIN-Dashboard-*-x64.exe' } | Select-Object -First 1
-          if (-not $installer) { throw "Windows NSIS installer was not found in dist." }
-          if (-not (Test-Path "dist/latest.yml")) { throw "electron-builder did not generate dist/latest.yml." }
-          Write-Host "Installer: $($installer.FullName)"
-          Write-Host "Updater manifest: $(Resolve-Path 'dist/latest.yml')"
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "Tag ${{ github.ref_name }} does not match package version $version."
+          }
+
+          $installerName = "MINEBRAIN-Dashboard-$version-x64.exe"
+          $installerPath = Join-Path "dist" $installerName
+          $blockmapPath = "$installerPath.blockmap"
+
+          if (-not (Test-Path $installerPath)) { throw "Installer missing: $installerPath" }
+          if (-not (Test-Path $blockmapPath)) { throw "Blockmap missing: $blockmapPath" }
+
+          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $installerPath))
+          $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData($bytes))
+          $size = (Get-Item $installerPath).Length
+          $releaseDate = [DateTime]::UtcNow.ToString("o")
+
+          $manifest = @"
+          version: $version
+          files:
+            - url: $installerName
+              sha512: $sha512
+              size: $size
+          path: $installerName
+          sha512: $sha512
+          releaseDate: '$releaseDate'
+          "@
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path "dist" "latest.yml"),
+            $manifest,
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          Write-Host "Generated dist/latest.yml for $installerName"
           Get-ChildItem dist -File | Select-Object Name, Length
 
-      # electron-builder generates latest.yml and attempts the first publish.
-      # This explicit serial upload verifies and attaches every required asset.
-      - name: Ensure installer, blockmap, and updater manifest are attached
+      - name: Publish installer and updater metadata
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
+          name: MINEBRAIN Dashboard ${{ github.ref_name }}
           files: |
             dist/MINEBRAIN-Dashboard-*-x64.exe
             dist/MINEBRAIN-Dashboard-*-x64.exe.blockmap
             dist/latest.yml
           fail_on_unmatched_files: true
           overwrite_files: true
-          preserve_order: true
           token: ${{ secrets.GITHUB_TOKEN }}
