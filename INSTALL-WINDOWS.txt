@@ -1,32 +1,39 @@
-MINEBRAIN DASHBOARD v0.2.0 - WINDOWS SETUP
+MINEBRAIN DASHBOARD v0.2.2 - WINDOWS SETUP
 
-1. Extract this ZIP into:
-   C:\Users\<your-user>\Documents\MinecraftAI
+1. This release is the one-time switch to the installed build that supports
+   in-app GitHub Releases updates.
 
-   It should create:
-   C:\Users\<your-user>\Documents\MinecraftAI\dashboard-v2
+2. Download the NSIS Setup executable from:
+   https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases/releases/tag/v0.2.2
 
-2. Open PowerShell and run:
-   cd "$HOME\Documents\MinecraftAI\dashboard-v2"
-   .\scripts\build-windows.ps1
+   The correct asset is named:
+   MINEBRAIN-Dashboard-0.2.2-x64.exe
 
-3. The script installs dependencies, runs the tests, and builds both:
-   - dist\MINEBRAIN-Dashboard-0.2.0-Portable.exe
-   - dist\MINEBRAIN-Dashboard-0.2.0-Setup.exe (name may include architecture)
+   Do NOT download the .blockmap or Source code ZIP. The portable EXE does
+   not support in-app auto-updates.
 
-4. For unzip-and-double-click use, copy the Portable EXE into a folder and run it.
-   For in-app GitHub updating, install the Setup version instead.
+3. Close any currently running MINEBRAIN Dashboard windows. Run the Setup
+   executable and follow the installer. Your saved Dashboard settings live
+   outside the application install folder and should be preserved.
 
-5. Open Settings in the app and verify the MinecraftAI folder and Minecraft server folder.
-   The defaults use %USERPROFILE%\Documents, not OneDrive\Documents.
+4. Open Dashboard and visit Settings. Verify the MinecraftAI project folder
+   and Minecraft server folder. The defaults use:
+   %USERPROFILE%\Documents\MinecraftAI
+   %USERPROFILE%\Documents\MinecraftAI-Server-1.21.11
 
-6. Optional AI event feed:
+5. Optional AI event feed:
    From the MinecraftAI project root, run:
    .\dashboard-v2\integration\install-telemetry.ps1
    node --check .\src\body_agent.js
 
+6. For future releases, open Dashboard and click Check updates. If an update
+   is available, click Download update, then Restart to install.
+
 IMPORTANT
-- The server console accepts commands only when Dashboard launched the Minecraft server.
-- A running server must be stopped before creating a world backup or changing server.properties.
-- The GitHub update feed is not configured until a separate public release repository is chosen.
-- The portable build does not update itself; use the Setup version for electron-updater support.
+- The server console accepts commands only when Dashboard launched the
+  Minecraft server.
+- A running server must be stopped before creating a world backup or changing
+  server.properties.
+- Dashboard updates replace application files only. They do not replace
+  Minecraft worlds, SQLite agent memory, or the MinecraftAI project folder.
+- Keep the NSIS-installed version for automatic in-app updates.
