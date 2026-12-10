@@ -1,19 +1,19 @@
-MINEBRAIN DASHBOARD v0.2.2 - WINDOWS SETUP
+MINEBRAIN DASHBOARD v0.2.3 - WINDOWS SETUP
 
-1. This release is the one-time switch to the installed build that supports
+1. This is the one-time switch to the installed build that supports
    in-app GitHub Releases updates.
 
 2. Download the NSIS Setup executable from:
-   https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases/releases/tag/v0.2.2
+   https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases/releases/tag/v0.2.3
 
-   The correct asset is named:
-   MINEBRAIN-Dashboard-0.2.2-x64.exe
+   The correct asset is:
+   MINEBRAIN-Dashboard-0.2.3-x64.exe
 
    Do NOT download the .blockmap or Source code ZIP. The portable EXE does
    not support in-app auto-updates.
 
 3. Close any currently running MINEBRAIN Dashboard windows. Run the Setup
-   executable and follow the installer. Your saved Dashboard settings live
+   executable and follow the installer. Saved Dashboard settings live
    outside the application install folder and should be preserved.
 
 4. Open Dashboard and visit Settings. Verify the MinecraftAI project folder
