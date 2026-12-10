@@ -43,27 +43,28 @@ The updater is configured for the public repository:
 
 `https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases`
 
-The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is pushed. It installs dependencies, runs tests, builds the Windows NSIS installer, and publishes the installer plus `latest.yml` to a GitHub Release using the repository's `GITHUB_TOKEN`.
+The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is pushed. It installs dependencies, runs tests, builds the Windows NSIS installer, verifies that the installer and `latest.yml` exist, then performs a separate sequential upload of the installer, blockmap, and update manifest. The second upload is intentional: it prevents a successful build from leaving a release with only partial updater assets.
 
 To publish a new version:
 
-1. Increment `version` in `package.json` (for example, `0.2.1` to `0.2.2`).
+1. Increment `version` in `package.json` (for example, `0.2.2` to `0.2.3`).
 2. Commit and push the source changes to the release repository's `main` branch.
 3. Create and push the matching tag:
 
    ```powershell
-   git tag v0.2.2
-   git push origin v0.2.2
+   git tag v0.2.3
+   git push origin v0.2.3
    ```
 
 4. Wait for the `Build and publish Windows dashboard` GitHub Actions workflow to finish successfully.
-5. The installed Dashboard can then use **Check updates**, **Download update**, and **Restart to install**.
+5. Verify the GitHub Release has all three assets: the NSIS `.exe` installer, its `.blockmap`, and `latest.yml`.
+6. The installed Dashboard can then use **Check updates**, **Download update**, and **Restart to install**.
 
-Do not publish a tag until the matching source version is on `main`. The tag name must match the `package.json` version exactly with a leading `v`.
+Do not publish a tag until the matching source version is on `main`. The tag name must match the `version` in `package.json` exactly with a leading `v`.
 
 ## Initial setup
 
-This project must be committed to the public update repository once. The initial installed NSIS version is a one-time manual installation. After that, future published releases can be installed from inside the app.
+The initial installed NSIS version is a one-time manual installation. After that, future published releases can be installed from inside the app.
 
 The release repository contains only dashboard application source and release artifacts. Do not add Minecraft worlds, player data, SQLite memory databases, credentials, or the private MinecraftAI source repository.
 
@@ -71,14 +72,6 @@ The release repository contains only dashboard application source and release ar
 
 Settings live in Electron's user-data folder. The updater changes application files only; it does not overwrite the configured MinecraftAI project folder, server folder, world saves, backups, or agent memory. Backups require the Minecraft server to be stopped. Restore is intentionally not automated.
 
-## One-time connection to the public release repository
+## Current release
 
-After extracting this source package, run the setup script from its folder:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\initialize-release-repo.ps1
-```
-
-The script clones the new empty public release repository into Documents, copies only the Dashboard source into it, commits the files, and pushes the first version tag. Git for Windows and GitHub authentication must be available. It refuses to overwrite an existing non-empty destination folder.
-
-When GitHub Actions finishes, open the Releases page and download the v0.2.1 NSIS Setup installer. Install that once over the old app (the app's settings are stored separately and are preserved). The portable ZIP/EXE build does not support in-app updates.
+The v0.2.1 release is superseded because its uploaded asset set was incomplete. Use v0.2.2 once its GitHub Actions build has completed and the release page has been checked for the installer, blockmap, and `latest.yml`. The one-time installer must be the NSIS Setup executable, not the portable build or a blockmap.
