@@ -43,24 +43,24 @@ The updater is configured for the public repository:
 
 `https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases`
 
-The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is pushed. It installs dependencies, runs tests, builds the Windows NSIS installer, verifies that the installer and `latest.yml` exist, then performs a separate sequential upload of the installer, blockmap, and update manifest. The second upload is intentional: it prevents a successful build from leaving a release with only partial updater assets.
+The release workflow runs tests, builds the NSIS installer without publishing, generates a SHA-512 `latest.yml` manifest, then uploads the installer, blockmap, and manifest in one GitHub Release action. Building and publishing are deliberately separate to avoid duplicate-release races.
 
 To publish a new version:
 
-1. Increment `version` in `package.json` (for example, `0.2.2` to `0.2.3`).
-2. Commit and push the source changes to the release repository's `main` branch.
+1. Increment `version` in `package.json` (for example, `0.2.3` to `0.2.4`).
+2. Commit and push source changes to the release repository's `main` branch.
 3. Create and push the matching tag:
 
    ```powershell
-   git tag v0.2.3
-   git push origin v0.2.3
+   git tag v0.2.4
+   git push origin v0.2.4
    ```
 
 4. Wait for the `Build and publish Windows dashboard` GitHub Actions workflow to finish successfully.
-5. Verify the GitHub Release has all three assets: the NSIS `.exe` installer, its `.blockmap`, and `latest.yml`.
+5. Verify the GitHub Release contains all three assets: the NSIS `.exe` installer, its `.blockmap`, and `latest.yml`.
 6. The installed Dashboard can then use **Check updates**, **Download update**, and **Restart to install**.
 
-Do not publish a tag until the matching source version is on `main`. The tag name must match the `version` in `package.json` exactly with a leading `v`.
+Do not publish a tag until the matching source version is on `main`. The tag name must match `package.json` exactly with a leading `v`.
 
 ## Initial setup
 
@@ -70,8 +70,8 @@ The release repository contains only dashboard application source and release ar
 
 ## Local data and safety
 
-Settings live in Electron's user-data folder. The updater changes application files only; it does not overwrite the configured MinecraftAI project folder, server folder, world saves, backups, or agent memory. Backups require the Minecraft server to be stopped. Restore is intentionally not automated.
+Settings live in Electron's user-data folder. The updater changes application files only; it does not overwrite the configured MinecraftAI project folder, server folder, world saves, backups, or agent memory. Backups require the server to be stopped. Restore is intentionally not automated.
 
 ## Current release
 
-The v0.2.1 release is superseded because its uploaded asset set was incomplete. Use v0.2.2 once its GitHub Actions build has completed and the release page has been checked for the installer, blockmap, and `latest.yml`. The one-time installer must be the NSIS Setup executable, not the portable build or a blockmap.
+Use v0.2.3 once its Actions build succeeds and its Release assets are verified. The required initial download is the NSIS Setup executable, not the portable build, blockmap, or source ZIP.
