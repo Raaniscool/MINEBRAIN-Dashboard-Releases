@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# Do not let two workflows replace the same release assets at once.
+concurrency:
+  group: minebrain-dashboard-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: windows-latest
@@ -27,7 +32,33 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build and publish NSIS installer
+      - name: Build installer and updater metadata
         run: npm run release:win
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify installer and updater metadata exist
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem -Path dist -File | Where-Object { $_.Name -match '\\.exe$' -and $_.Name -like 'MINEBRAIN-Dashboard-*-x64.exe' } | Select-Object -First 1
+          if (-not $installer) { throw "Windows NSIS installer was not found in dist." }
+          if (-not (Test-Path "dist/latest.yml")) { throw "electron-builder did not generate dist/latest.yml." }
+          Write-Host "Installer: $($installer.FullName)"
+          Write-Host "Updater manifest: $(Resolve-Path 'dist/latest.yml')"
+          Get-ChildItem dist -File | Select-Object Name, Length
+
+      # electron-builder is retained as the metadata generator and first publisher.
+      # This explicit serial upload makes the installer and latest.yml presence
+      # mandatory on the GitHub Release page.
+      - name: Ensure installer, blockmap, and updater manifest are attached
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/MINEBRAIN-Dashboard-*-x64.exe
+            dist/MINEBRAIN-Dashboard-*-x64.exe.blockmap
+            dist/latest.yml
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          preserve_order: true
+          token: ${{ secrets.GITHUB_TOKEN }}
