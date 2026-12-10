@@ -40,16 +40,15 @@ jobs:
       - name: Verify installer and updater metadata exist
         shell: pwsh
         run: |
-          $installer = Get-ChildItem -Path dist -File | Where-Object { $_.Name -match '\\.exe$' -and $_.Name -like 'MINEBRAIN-Dashboard-*-x64.exe' } | Select-Object -First 1
+          $installer = Get-ChildItem -Path dist -File | Where-Object { $_.Name.EndsWith(".exe", [System.StringComparison]::OrdinalIgnoreCase) -and $_.Name -like 'MINEBRAIN-Dashboard-*-x64.exe' } | Select-Object -First 1
           if (-not $installer) { throw "Windows NSIS installer was not found in dist." }
           if (-not (Test-Path "dist/latest.yml")) { throw "electron-builder did not generate dist/latest.yml." }
           Write-Host "Installer: $($installer.FullName)"
           Write-Host "Updater manifest: $(Resolve-Path 'dist/latest.yml')"
           Get-ChildItem dist -File | Select-Object Name, Length
 
-      # electron-builder is retained as the metadata generator and first publisher.
-      # This explicit serial upload makes the installer and latest.yml presence
-      # mandatory on the GitHub Release page.
+      # electron-builder generates latest.yml and attempts the first publish.
+      # This explicit serial upload verifies and attaches every required asset.
       - name: Ensure installer, blockmap, and updater manifest are attached
         uses: softprops/action-gh-release@v3
         with:
