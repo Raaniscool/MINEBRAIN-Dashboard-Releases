@@ -1,7 +1,7 @@
 {
   "name": "minebrain-dashboard",
   "productName": "MINEBRAIN Dashboard",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "A desktop control center for a local Minecraft Java server and MINEBRAIN.",
   "main": "main.js",
   "author": "Raaniscool",

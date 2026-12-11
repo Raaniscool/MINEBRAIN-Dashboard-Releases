@@ -1,29 +1,47 @@
-﻿MINEBRAIN DASHBOARD v0.2.4 - WINDOWS SETUP
+MINEBRAIN DASHBOARD v0.2.5 - WINDOWS SETUP AND UPDATE TEST
 
-1. Download MINEBRAIN-Dashboard-0.2.4-x64.exe from:
-   https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases/releases/tag/v0.2.4
+UPDATE FROM v0.2.4
 
-2. Close any running MINEBRAIN Dashboard windows.
+1. Open MINEBRAIN Dashboard.
+2. Go to Settings > Software updates.
+3. Click Check GitHub Releases.
+4. Confirm Dashboard reports that version 0.2.5 is available.
+5. Click Download update.
+6. Wait for the downloaded confirmation, then click Restart to install.
+7. Reopen Dashboard and verify the sidebar says DASHBOARD 0.2.5.
 
-3. Run the NSIS Setup executable and follow the installer.
-   Do not download the .blockmap or Source code ZIP.
+FRESH INSTALLATION
 
-4. Open Dashboard and visit Settings. Verify the MinecraftAI project
-   folder and Minecraft server folder. The usual defaults are:
+1. Download MINEBRAIN-Dashboard-0.2.5-x64.exe from:
+   https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases/releases/tag/v0.2.5
+2. Run the NSIS Setup executable and follow the installer.
+3. Do not download the .blockmap or Source code ZIP.
+4. Only the installed NSIS build supports in-app GitHub Releases updates.
+
+VERIFY CONFIGURATION
+
+Open Dashboard Settings and verify the MinecraftAI project folder and
+Minecraft server folder. The usual defaults are:
+
    %USERPROFILE%\Documents\MinecraftAI
    %USERPROFILE%\Documents\MinecraftAI-Server-1.21.11
 
-5. Optional AI telemetry integration:
-   From the MinecraftAI project root, run:
+Keep any custom folder paths you already configured.
+
+OPTIONAL AI TELEMETRY INTEGRATION
+
+From the MinecraftAI project root, run:
+
    .\dashboard-v2\integration\install-telemetry.ps1
 
-6. Future updates use the manual in-app workflow:
-   Settings > Software updates > Check GitHub Releases
-   Then choose Download update and Restart to install.
+This enables the Dashboard integration hook for body-agent telemetry.
 
 IMPORTANT
-- Install v0.2.4 manually once. The earlier v0.2.3 build has an updater bug.
-- Dashboard settings are stored separately from the application install.
+
+- Keep your MinecraftAI project folder, Minecraft server folder, worlds,
+  backups, and SQLite memory databases unchanged during this update.
+- Dashboard settings and activity archives are stored separately from the
+  application installation.
 - Stop the Minecraft server before creating a world backup or editing
   server.properties.
 - Dashboard updates do not replace Minecraft worlds or agent memory.

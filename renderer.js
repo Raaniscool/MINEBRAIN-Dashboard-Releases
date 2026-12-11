@@ -1,4 +1,4 @@
-﻿"use strict";
+"use strict";
 
 const $ = selector => document.querySelector(selector);
 const root = $("#app-root");
@@ -70,16 +70,16 @@ function renderOverview() {
   root.innerHTML = `
     <div class="welcome-row"><div><div class="eyebrow">YOUR LOCAL MINECRAFT ENVIRONMENT</div><h2>Everything in one place.</h2><p>Manage the Java server, monitor MINEBRAIN, and inspect what's happening without juggling terminals.</p></div><div class="welcome-tag"><span class="pulse"></span> LIVE LOCAL MONITORING</div></div>
     <section class="metrics-grid">
-      ${metricCard("Players online", server.online ? `${server.playersOnline ?? 0} / ${server.playersMax ?? "?"}` : "Offline", server.online ? `${server.version || "Java server"}` : "Server not responding", "â™Ÿ")}
-      ${metricCard("CPU usage", system.cpuPercent == null ? "Samplingâ€¦" : `${system.cpuPercent}%`, `${system.cpuCores || "?"} logical cores`, "âŒ", system.cpuPercent)}
-      ${metricCard("Memory in use", system.memoryUsedBytes ? bytes(system.memoryUsedBytes) : "--", system.memoryTotalBytes ? `${bytes(system.memoryTotalBytes)} total` : "System memory", "â–¥", system.memoryUsedPercent)}
-      ${metricCard("Server uptime", s.serverStartedAt ? duration((Date.now() - s.serverStartedAt) / 1000) : server.online ? "External" : "Offline", "Since Dashboard started the server", "â—·")}
+      ${metricCard("Players online", server.online ? `${server.playersOnline ?? 0} / ${server.playersMax ?? "?"}` : "Offline", server.online ? `${server.version || "Java server"}` : "Server not responding", "\u265F")}
+      ${metricCard("CPU usage", system.cpuPercent == null ? "Sampling..." : `${system.cpuPercent}%`, `${system.cpuCores || "?"} logical cores`, "\u2301", system.cpuPercent)}
+      ${metricCard("Memory in use", system.memoryUsedBytes ? bytes(system.memoryUsedBytes) : "--", system.memoryTotalBytes ? `${bytes(system.memoryTotalBytes)} total` : "System memory", "\u25A5", system.memoryUsedPercent)}
+      ${metricCard("Server uptime", s.serverStartedAt ? duration((Date.now() - s.serverStartedAt) / 1000) : server.online ? "External" : "Offline", "Since Dashboard started the server", "\u25F7")}
     </section>
     <div class="section-heading"><div><h3>Services</h3><p>See which parts of the environment are running.</p></div><button class="button button-quiet" data-action="refresh">Refresh now</button></div>
-    <section class="process-grid">${processCard("server", "Minecraft server", "Java Edition Â· Port " + esc(s.settings?.minecraftPort || 25565))}${processCard("brain", "Python brain", "Neural policy Â· Port " + esc(s.settings?.brainPort || 8765))}${processCard("body", "MINEBRAIN body", "Mineflayer player agent")}</section>
+    <section class="process-grid">${processCard("server", "Minecraft server", "Java Edition  |  Port " + esc(s.settings?.minecraftPort || 25565))}${processCard("brain", "Python brain", "Neural policy  |  Port " + esc(s.settings?.brainPort || 8765))}${processCard("body", "MINEBRAIN body", "Mineflayer player agent")}</section>
     <section class="two-column-grid">
-      <article class="panel"><div class="panel-heading"><div><h3>Players</h3><p>${server.online ? `${server.playersOnline || 0} player(s) online` : "Waiting for server"}</p></div><span class="panel-icon">â™Ÿ</span></div><div class="player-list">${playerNames}</div><div class="panel-foot">${esc(server.motd || "Server MOTD will appear here when online.")}</div></article>
-      <article class="panel"><div class="panel-heading"><div><h3>Recent activity</h3><p>Latest server and process messages</p></div><button class="text-button" data-page="server">Open console â†’</button></div><div class="activity-list">${logs.length ? logs.map(log => `<div class="activity-row"><span class="activity-time">${time(log.timestamp)}</span><span class="activity-source">${esc(log.source)}</span><span class="activity-message">${esc(log.message)}</span></div>`).join("") : `<div class="empty-state">No activity yet. Start a service to begin collecting logs.</div>`}</div></article>
+      <article class="panel"><div class="panel-heading"><div><h3>Players</h3><p>${server.online ? `${server.playersOnline || 0} player(s) online` : "Waiting for server"}</p></div><span class="panel-icon">\u265F</span></div><div class="player-list">${playerNames}</div><div class="panel-foot">${esc(server.motd || "Server MOTD will appear here when online.")}</div></article>
+      <article class="panel"><div class="panel-heading"><div><h3>Recent activity</h3><p>Latest server and process messages</p></div><button class="text-button" data-page="server">Open console \u2192</button></div><div class="activity-list">${logs.length ? logs.map(log => `<div class="activity-row"><span class="activity-time">${time(log.timestamp)}</span><span class="activity-source">${esc(log.source)}</span><span class="activity-message">${esc(log.message)}</span></div>`).join("") : `<div class="empty-state">No activity yet. Start a service to begin collecting logs.</div>`}</div></article>
     </section>`;
 }
 function renderServer() {
@@ -91,12 +91,12 @@ function renderServer() {
   root.innerHTML = `
     <div class="page-intro"><div><h2>Minecraft server</h2><p>Monitor the Java server, inspect players, edit common settings, and send commands when Dashboard owns the server process.</p></div><div>${statusPill(state.statuses.server?.status || "stopped")}</div></div>
     <section class="server-summary-grid">
-      <article class="panel compact-panel"><div class="sub-label">SERVER VERSION</div><div class="large-stat">${esc(server.version || "Offline")}</div><div class="muted">${server.online ? `${server.playersOnline || 0} online Â· ${server.playersMax || 0} max` : "No response from server"}</div></article>
+      <article class="panel compact-panel"><div class="sub-label">SERVER VERSION</div><div class="large-stat">${esc(server.version || "Offline")}</div><div class="muted">${server.online ? `${server.playersOnline || 0} online  |  ${server.playersMax || 0} max` : "No response from server"}</div></article>
       <article class="panel compact-panel"><div class="sub-label">ADDRESS</div><div class="large-stat">${esc(s.settings?.host || "127.0.0.1")}:${esc(s.settings?.minecraftPort || 25565)}</div><div class="muted">Local development server</div></article>
       <article class="panel compact-panel"><div class="sub-label">MOTD</div><div class="large-stat small-stat">${esc(server.motd || props.motd || "Not set")}</div><div class="muted">Message of the day</div></article>
     </section>
-    <section class="panel console-panel"><div class="panel-heading"><div><h3>Live server console</h3><p>Output from the server process started by Dashboard.</p></div><span class="live-label"><i></i> LIVE LOG</span></div><div class="console-output" id="console-output">${lines.length ? lines.map(log => `<div class="console-line"><span>${time(log.timestamp)}</span><b class="source-${esc(log.source)}">${esc(log.source)}</b><code>${esc(log.message)}</code></div>`).join("") : `<div class="empty-state">No console output yet. Start the server from Dashboard to capture its output.</div>`}</div><form id="command-form" class="command-form"><span class="command-prefix">â€º</span><input id="server-command" autocomplete="off" placeholder="Enter a server command, e.g. list" ${managedServer() ? "" : "disabled"}><button class="button button-primary" type="submit" ${managedServer() ? "" : "disabled"}>Send command</button></form><div class="hint-line">${managedServer() ? "Commands are sent to the managed server process." : "Console input is available when Dashboard starts the server. External server RCON support is not configured."}</div></section>
-    <section class="two-column-grid"><article class="panel"><div class="panel-heading"><div><h3>Online players</h3><p>Names returned by the server list ping response.</p></div><span class="count-badge">${server.playersOnline || 0}</span></div>${players.length ? `<div class="table-list">${players.map(name => `<div class="table-row"><span>â™Ÿ</span><strong>${esc(name)}</strong><span class="muted">Online</span></div>`).join("")}</div>` : `<div class="empty-state">No player sample names are currently available.</div>`}</article>
+    <section class="panel console-panel"><div class="panel-heading"><div><h3>Live server console</h3><p>Output from the server process started by Dashboard.</p></div><span class="live-label"><i></i> LIVE LOG</span></div><div class="console-output" id="console-output">${lines.length ? lines.map(log => `<div class="console-line"><span>${time(log.timestamp)}</span><b class="source-${esc(log.source)}">${esc(log.source)}</b><code>${esc(log.message)}</code></div>`).join("") : `<div class="empty-state">No console output yet. Start the server from Dashboard to capture its output.</div>`}</div><form id="command-form" class="command-form"><span class="command-prefix">></span><input id="server-command" autocomplete="off" placeholder="Enter a server command, e.g. list" ${managedServer() ? "" : "disabled"}><button class="button button-primary" type="submit" ${managedServer() ? "" : "disabled"}>Send command</button></form><div class="hint-line">${managedServer() ? "Commands are sent to the managed server process." : "Console input is available when Dashboard starts the server. External server RCON support is not configured."}</div></section>
+    <section class="two-column-grid"><article class="panel"><div class="panel-heading"><div><h3>Online players</h3><p>Names returned by the server list ping response.</p></div><span class="count-badge">${server.playersOnline || 0}</span></div>${players.length ? `<div class="table-list">${players.map(name => `<div class="table-row"><span>\u265F</span><strong>${esc(name)}</strong><span class="muted">Online</span></div>`).join("")}</div>` : `<div class="empty-state">No player sample names are currently available.</div>`}</article>
       <article class="panel"><div class="panel-heading"><div><h3>Quick player commands</h3><p>These use Minecraft's built-in server console commands.</p></div></div><div class="quick-command-grid"><button class="quick-command" data-command="list">List players</button><button class="quick-command" data-command="save-all">Save world</button><button class="quick-command" data-command="time query daytime">Check time</button><button class="quick-command" data-command="weather query">Check weather</button></div></article></section>
     <section class="panel"><div class="panel-heading"><div><h3>Server properties</h3><p>Common settings from server.properties. Stop the server before saving.</p></div><span class="muted">${s.propertiesExist ? "server.properties found" : "File not found"}</span></div><form id="properties-form" class="properties-grid">
       ${propertyInput("motd", "Message of the day", props.motd || "")}
@@ -148,38 +148,38 @@ function activitySummary(entry) {
     const player = data.player || {};
     const pos = player.position || {};
     const position = [pos.x, pos.y, pos.z].every(Number.isFinite)
-      ? ` Â· position ${pos.x}, ${pos.y}, ${pos.z}` : "";
+      ? `  |  position ${pos.x}, ${pos.y}, ${pos.z}` : "";
     const nearby = Array.isArray(data.nearby_entities) ? data.nearby_entities.length : 0;
-    return `Observation ${data.observation_number ?? ""} Â· health ${player.health ?? "?"}/20 Â· hunger ${player.hunger ?? "?"}/20 Â· ${nearby} nearby entities${position}`;
+    return `Observation ${data.observation_number ?? ""}  |  health ${player.health ?? "?"}/20  |  hunger ${player.hunger ?? "?"}/20  |  ${nearby} nearby entities${position}`;
   }
   if (item.recordType === "decision") {
     const action = data.action || {};
     const params = action.parameters && Object.keys(action.parameters).length
-      ? ` Â· ${Object.entries(action.parameters).map(([key, value]) => `${key}=${value}`).join(", ")}` : "";
+      ? `  |  ${Object.entries(action.parameters).map(([key, value]) => `${key}=${value}`).join(", ")}` : "";
     return `Policy chose ${action.name || "unknown action"}${params}`;
   }
   if (type === "inventory_snapshot") {
     const occupied = Array.isArray(data.slots) ? data.slots.filter(slot => slot.item).length : 0;
     const total = Object.values(data.totals || {}).reduce((sum, count) => sum + Number(count || 0), 0);
-    return `Inventory changed Â· ${occupied} occupied slots Â· ${total} total items`;
+    return `Inventory changed  |  ${occupied} occupied slots  |  ${total} total items`;
   }
   if (type === "control_override" || type === "safety_override") {
-    return `${data.controller || "External controller"} took control${data.policy_action ? ` from ${data.policy_action}` : ""}${data.reason ? ` Â· ${data.reason}` : ""}`;
+    return `${data.controller || "External controller"} took control${data.policy_action ? ` from ${data.policy_action}` : ""}${data.reason ? `  |  ${data.reason}` : ""}`;
   }
-  if (type === "entity_entered_range") return `${data.entity_name || data.name || "Entity"} entered detection range${Number.isFinite(Number(data.distance)) ? ` Â· ${Number(data.distance).toFixed(1)} blocks away` : ""}`;
+  if (type === "entity_entered_range") return `${data.entity_name || data.name || "Entity"} entered detection range${Number.isFinite(Number(data.distance)) ? `  |  ${Number(data.distance).toFixed(1)} blocks away` : ""}`;
   if (type === "entity_left_range") return `${data.entity_name || data.name || "Entity"} left detection range`;
   if (type === "action_applied") return `Executed ${data.executed_action || data.action_name || "an action"}`;
-  if (type === "death") return `MINEBRAIN died${data.message ? ` Â· ${data.message}` : ""}`;
-  if (type === "health_decreased") return `Health decreased${data.health != null ? ` Â· now ${data.health}` : ""}`;
-  if (type === "health_increased") return `Health recovered${data.health != null ? ` Â· now ${data.health}` : ""}`;
+  if (type === "death") return `MINEBRAIN died${data.message ? `  |  ${data.message}` : ""}`;
+  if (type === "health_decreased") return `Health decreased${data.health != null ? `  |  now ${data.health}` : ""}`;
+  if (type === "health_increased") return `Health recovered${data.health != null ? `  |  now ${data.health}` : ""}`;
   if (type === "spawned") return "MINEBRAIN spawned into the world";
   if (type === "run_started") return "A new MINEBRAIN run started";
   if (type === "run_ended") return "MINEBRAIN run ended";
-  if (type === "interaction_completed") return `Interaction completed${data.action_name ? ` Â· ${data.action_name}` : ""}`;
-  if (type === "interaction_action_rejected" || type === "interaction_failed") return `Interaction did not complete${data.reason ? ` Â· ${data.reason}` : ""}`;
+  if (type === "interaction_completed") return `Interaction completed${data.action_name ? `  |  ${data.action_name}` : ""}`;
+  if (type === "interaction_action_rejected" || type === "interaction_failed") return `Interaction did not complete${data.reason ? `  |  ${data.reason}` : ""}`;
   const readable = type.replace(/_/g, " ");
-  const details = [data.reason, data.message, data.action_name, data.entity_name].filter(Boolean).join(" Â· ");
-  return details ? `${readable} Â· ${details}` : readable;
+  const details = [data.reason, data.message, data.action_name, data.entity_name].filter(Boolean).join("  |  ");
+  return details ? `${readable}  |  ${details}` : readable;
 }
 
 function activityMatches(entry) {
@@ -189,6 +189,30 @@ function activityMatches(entry) {
   if (!search) return true;
   const haystack = `${activitySummary(entry)} ${JSON.stringify(entry.data || {})}`.toLowerCase();
   return haystack.includes(search);
+}
+
+function renderActivityFeed() {
+  const filtered = state.activity.filter(activityMatches);
+  const limit = Number(state.activityLimit) || 250;
+  const items = filtered.slice(-limit).reverse();
+  const feed = root.querySelector(".activity-feed");
+  if (feed) {
+    feed.innerHTML = items.length
+      ? items.map(renderActivityEntry).join("")
+      : `<div class="empty-state large-empty"><div class="empty-icon">LOG</div><strong>No matching activity</strong><p>Start the brain and body from Dashboard, or change the filters.</p></div>`;
+  }
+  const metrics = root.querySelectorAll(".ai-metrics .metric-value");
+  if (metrics[1]) metrics[1].textContent = String(filtered.length);
+  if (metrics[2]) metrics[2].textContent = items.length ? activityCategory(items[0]) : "Waiting";
+
+  const hint = root.querySelector(".activity-center-panel .hint-line");
+  if (hint) {
+    hint.textContent = `Showing ${items.length} of ${filtered.length} matching cached records. The full archive is retained separately on disk.`;
+  }
+  const copyButtons = root.querySelectorAll('[data-action="copy-activity"], [data-action="copy-activity-raw"]');
+  copyButtons.forEach(button => {
+    button.disabled = items.length === 0;
+  });
 }
 
 function renderActivityEntry(entry) {
@@ -205,27 +229,27 @@ function renderAi() {
   const options = categories.map(category => `<option value="${category}" ${state.activityCategory === category ? "selected" : ""}>${category === "all" ? "All activity" : category[0].toUpperCase() + category.slice(1)}</option>`).join("");
   const archiveBytes = bytes(state.activityMeta.sizeBytes || 0);
   const captured = state.activity.length;
-  root.innerHTML = `<div class="page-intro"><div><h2>Activity Center</h2><p>A readable timeline of MINEBRAIN decisions, observations, inventory changes, navigation, training, and process logs.</p></div><span class="subtle-tag">LIVE Â· FULL ARCHIVE</span></div>
-    <section class="metrics-grid ai-metrics">${metricCard("Records loaded", String(captured), "Recent records available in this view", "â‰‹")}${metricCard("Filtered results", String(filtered.length), "Matching the current filters", "âŒ•")}${metricCard("Latest category", items.length ? activityCategory(items[0]) : "Waiting", "Most recent visible record", "â—ˆ")}${metricCard("Archive size", archiveBytes, "Full history stored locally", "â–¤")}</section>
+  root.innerHTML = `<div class="page-intro"><div><h2>Activity Center</h2><p>A readable timeline of MINEBRAIN decisions, observations, inventory changes, navigation, training, and process logs.</p></div><span class="subtle-tag">LIVE  |  FULL ARCHIVE</span></div>
+    <section class="metrics-grid ai-metrics">${metricCard("Records loaded", String(captured), "Recent records available in this view", "LOG")}${metricCard("Filtered results", String(filtered.length), "Matching the current filters", "\u2315")}${metricCard("Latest category", items.length ? activityCategory(items[0]) : "Waiting", "Most recent visible record", "\u25C8")}${metricCard("Archive size", archiveBytes, "Full history stored locally", "\u25A4")}</section>
     <article class="panel activity-center-panel"><div class="panel-heading"><div><h3>Recorded activity</h3><p>Details are collapsed by default so large sessions stay readable. Nothing is deleted when you change filters.</p></div><div class="activity-actions"><button class="button button-quiet" data-action="copy-activity" ${items.length ? "" : "disabled"}>Copy readable</button><button class="button button-quiet" data-action="copy-activity-raw" ${items.length ? "" : "disabled"}>Copy raw rows</button><button class="button button-primary" data-action="export-activity">Export full archive</button></div></div>
-      <div class="activity-toolbar"><label class="field"><span>Category</span><select id="activity-category">${options}</select></label><label class="field"><span>Search activity</span><input id="activity-search" value="${esc(state.activitySearch)}" placeholder="Search events, actions, entitiesâ€¦"></label><label class="field"><span>Show latest</span><select id="activity-limit">${[50, 100, 250, 500, 1000].map(value => `<option value="${value}" ${limit === value ? "selected" : ""}>${value} records</option>`).join("")}</select></label></div>
+      <div class="activity-toolbar"><label class="field"><span>Category</span><select id="activity-category">${options}</select></label><label class="field"><span>Search activity</span><input id="activity-search" value="${esc(state.activitySearch)}" placeholder="Search events, actions, entities..."></label><label class="field"><span>Show latest</span><select id="activity-limit">${[50, 100, 250, 500, 1000].map(value => `<option value="${value}" ${limit === value ? "selected" : ""}>${value} records</option>`).join("")}</select></label></div>
       <div class="activity-archive-note">Every received body telemetry record and Dashboard process log is appended to a local NDJSON archive. Export Full Archive includes the complete raw records, not just the visible rows.</div>
-      <div class="activity-feed">${items.length ? items.map(renderActivityEntry).join("") : `<div class="empty-state large-empty"><div class="empty-icon">â‰‹</div><strong>No matching activity</strong><p>Start the brain and body from Dashboard, or change the filters.</p></div>`}</div>
+      <div class="activity-feed">${items.length ? items.map(renderActivityEntry).join("") : `<div class="empty-state large-empty"><div class="empty-icon">LOG</div><strong>No matching activity</strong><p>Start the brain and body from Dashboard, or change the filters.</p></div>`}</div>
       <div class="hint-line">Showing ${items.length} of ${filtered.length} matching cached records. The full archive is retained separately on disk.</div>
     </article>`;
 }
 
 function inventoryIcon(name = "") {
   const value = String(name).toLowerCase();
-  if (/sword|trident|mace/.test(value)) return "âš”ï¸";
-  if (/pickaxe|axe|shovel|hoe/.test(value)) return "â›ï¸";
-  if (/helmet|chestplate|leggings|boots|shield/.test(value)) return "ðŸ›¡ï¸";
-  if (/apple|carrot|potato|bread|beef|pork|chicken|mutton|fish|stew|berry|melon|cookie/.test(value)) return "ðŸŽ";
-  if (/log|wood|planks|stick/.test(value)) return "ðŸªµ";
-  if (/stone|cobblestone|deepslate|ore|coal|iron|gold|diamond|emerald/.test(value)) return "ðŸ’Ž";
-  if (/potion|bottle|bucket/.test(value)) return "ðŸ§ª";
-  if (/torch|lantern|glowstone/.test(value)) return "ðŸ”¦";
-  return "ðŸ“¦";
+  if (/sword|trident|mace/.test(value)) return "\u2694\uFE0F";
+  if (/pickaxe|axe|shovel|hoe/.test(value)) return "\u26CF\uFE0F";
+  if (/helmet|chestplate|leggings|boots|shield/.test(value)) return "\u{1F6E1}\uFE0F";
+  if (/apple|carrot|potato|bread|beef|pork|chicken|mutton|fish|stew|berry|melon|cookie/.test(value)) return "\u{1F34E}";
+  if (/log|wood|planks|stick/.test(value)) return "\u{1FAB5}";
+  if (/stone|cobblestone|deepslate|ore|coal|iron|gold|diamond|emerald/.test(value)) return "\u{1F48E}";
+  if (/potion|bottle|bucket/.test(value)) return "\u{1F9EA}";
+  if (/torch|lantern|glowstone/.test(value)) return "\u{1F526}";
+  return "\u{1F4E6}";
 }
 
 function renderInventorySlot(slotNumber, label = "") {
@@ -234,14 +258,14 @@ function renderInventorySlot(slotNumber, label = "") {
   const item = slot.item;
   const selected = state.inventory?.selected_hotbar_slot === slotNumber - 36;
   const name = item ? (item.display_name || item.name || "Unknown item") : "Empty";
-  const tooltip = item ? `${name} Â· Mineflayer slot ${slotNumber} Â· count ${item.count}` : `Mineflayer slot ${slotNumber} Â· empty`;
-  return `<div class="inventory-slot ${item ? "is-filled" : "is-empty"} ${selected ? "is-selected" : ""}" title="${esc(tooltip)}"><div class="inventory-slot-top"><span>Slot ${slotNumber}</span>${selected ? `<b>SELECTED</b>` : ""}</div><div class="inventory-slot-content"><span class="inventory-slot-icon">${item ? inventoryIcon(item.name) : "Â·"}</span><span class="inventory-slot-count">${item ? `Ã—${esc(item.count)}` : ""}</span></div><div class="inventory-slot-name">${esc(name)}</div>${label ? `<div class="inventory-slot-label">${esc(label)}</div>` : ""}</div>`;
+  const tooltip = item ? `${name}  |  Mineflayer slot ${slotNumber}  |  count ${item.count}` : `Mineflayer slot ${slotNumber}  |  empty`;
+  return `<div class="inventory-slot ${item ? "is-filled" : "is-empty"} ${selected ? "is-selected" : ""}" title="${esc(tooltip)}"><div class="inventory-slot-top"><span>Slot ${slotNumber}</span>${selected ? `<b>SELECTED</b>` : ""}</div><div class="inventory-slot-content"><span class="inventory-slot-icon">${item ? inventoryIcon(item.name) : "\u00B7"}</span><span class="inventory-slot-count">${item ? `x${esc(item.count)}` : ""}</span></div><div class="inventory-slot-name">${esc(name)}</div>${label ? `<div class="inventory-slot-label">${esc(label)}</div>` : ""}</div>`;
 }
 
 function renderInventory() {
   const inventory = state.inventory;
   if (!inventory || !Array.isArray(inventory.slots)) {
-    root.innerHTML = `<div class="page-intro"><div><h2>Live Inventory</h2><p>See MINEBRAIN's current items, exact Mineflayer slot numbers, equipment, and hotbar selection.</p></div><span class="subtle-tag">WAITING FOR BODY DATA</span></div><article class="panel"><div class="empty-state large-empty"><div class="empty-icon">â–¦</div><strong>No inventory snapshot received yet</strong><p>Start the body agent with Dashboard telemetry enabled. MINEBRAIN sends a snapshot when its inventory changes, including an initial snapshot when it spawns.</p></div></article>`;
+    root.innerHTML = `<div class="page-intro"><div><h2>Live Inventory</h2><p>See MINEBRAIN's current items, exact Mineflayer slot numbers, equipment, and hotbar selection.</p></div><span class="subtle-tag">WAITING FOR BODY DATA</span></div><article class="panel"><div class="empty-state large-empty"><div class="empty-icon">\u25A6</div><strong>No inventory snapshot received yet</strong><p>Start the body agent with Dashboard telemetry enabled. MINEBRAIN sends a snapshot when its inventory changes, including an initial snapshot when it spawns.</p></div></article>`;
     return;
   }
   const slots = inventory.slots;
@@ -251,12 +275,12 @@ function renderInventory() {
   const itemTypes = Object.keys(totals).length;
   const hotbarSelection = Number.isInteger(inventory.selected_hotbar_slot) ? `Slot ${36 + inventory.selected_hotbar_slot}` : "Not reported";
   const inventoryTimestamp = inventory.captured_at ? new Date(inventory.captured_at).toLocaleString() : "Time unavailable";
-  root.innerHTML = `<div class="page-intro"><div><h2>Live Inventory</h2><p>Actual MINEBRAIN inventory snapshot, updated whenever an item, stack, equipment slot, or hotbar selection changes.</p></div><span class="subtle-tag">LAST UPDATE Â· ${esc(inventoryTimestamp)}</span></div>
-    <section class="metrics-grid inventory-metrics">${metricCard("Occupied slots", `${occupied} / ${slots.length}`, "All tracked Mineflayer slots", "â–¦")}${metricCard("Total items", String(itemUnits), "Sum of stack counts", "â–¤")}${metricCard("Item types", String(itemTypes), "Distinct item names", "â—‡")}${metricCard("Selected hotbar", hotbarSelection, "Current quick-bar selection", "â†—")}</section>
+  root.innerHTML = `<div class="page-intro"><div><h2>Live Inventory</h2><p>Actual MINEBRAIN inventory snapshot, updated whenever an item, stack, equipment slot, or hotbar selection changes.</p></div><span class="subtle-tag">LAST UPDATE  |  ${esc(inventoryTimestamp)}</span></div>
+    <section class="metrics-grid inventory-metrics">${metricCard("Occupied slots", `${occupied} / ${slots.length}`, "All tracked Mineflayer slots", "\u25A6")}${metricCard("Total items", String(itemUnits), "Sum of stack counts", "\u25A4")}${metricCard("Item types", String(itemTypes), "Distinct item names", "\u25C7")}${metricCard("Selected hotbar", hotbarSelection, "Current quick-bar selection", "\u2197")}</section>
     <div class="inventory-layout"><div class="inventory-left">
-      <article class="panel"><div class="panel-heading"><div><h3>Main inventory</h3><p>27 storage slots Â· Mineflayer slots 9â€“35</p></div><span class="count-badge">27 slots</span></div><div class="inventory-slot-grid">${Array.from({ length: 27 }, (_, index) => renderInventorySlot(9 + index)).join("")}</div></article>
-      <article class="panel"><div class="panel-heading"><div><h3>Hotbar</h3><p>Quick-access slots Â· Mineflayer slots 36â€“44</p></div><span class="count-badge">${esc(hotbarSelection)}</span></div><div class="inventory-slot-grid">${Array.from({ length: 9 }, (_, index) => renderInventorySlot(36 + index, `Hotbar ${index + 1}`)).join("")}</div></article>
-      <article class="panel"><div class="panel-heading"><div><h3>Crafting</h3><p>Player crafting output and 2Ã—2 grid Â· slots 0â€“4</p></div></div><div class="crafting-layout"><div>${renderInventorySlot(0, "Output")}</div><div class="crafting-grid">${[1, 2, 3, 4].map(slot => renderInventorySlot(slot)).join("")}</div></div></article>
+      <article class="panel"><div class="panel-heading"><div><h3>Main inventory</h3><p>27 storage slots  |  Mineflayer slots 9-35</p></div><span class="count-badge">27 slots</span></div><div class="inventory-slot-grid">${Array.from({ length: 27 }, (_, index) => renderInventorySlot(9 + index)).join("")}</div></article>
+      <article class="panel"><div class="panel-heading"><div><h3>Hotbar</h3><p>Quick-access slots  |  Mineflayer slots 36-44</p></div><span class="count-badge">${esc(hotbarSelection)}</span></div><div class="inventory-slot-grid">${Array.from({ length: 9 }, (_, index) => renderInventorySlot(36 + index, `Hotbar ${index + 1}`)).join("")}</div></article>
+      <article class="panel"><div class="panel-heading"><div><h3>Crafting</h3><p>Player crafting output and 2x2 grid  |  slots 0-4</p></div></div><div class="crafting-layout"><div>${renderInventorySlot(0, "Output")}</div><div class="crafting-grid">${[1, 2, 3, 4].map(slot => renderInventorySlot(slot)).join("")}</div></div></article>
     </div><div class="inventory-right">
       <article class="panel"><div class="panel-heading"><div><h3>Equipment</h3><p>Armor and offhand slots</p></div></div><div class="equipment-grid">${[[5, "Helmet"], [6, "Chestplate"], [7, "Leggings"], [8, "Boots"], [45, "Offhand"]].map(([slot, label]) => renderInventorySlot(slot, label)).join("")}</div></article>
       <article class="panel"><div class="panel-heading"><div><h3>Item totals</h3><p>Stacks combined by item type</p></div></div><div class="inventory-totals">${Object.entries(totals).sort((a, b) => b[1] - a[1]).map(([name, count]) => `<div class="inventory-total-row"><span>${inventoryIcon(name)} ${esc(name.replace(/_/g, " "))}</span><strong>${esc(count)}</strong></div>`).join("") || `<div class="muted">No items currently held.</div>`}</div></article>
@@ -269,16 +293,16 @@ function restoreInventoryFromActivity() {
 }
 
 function renderBackups() {
-  root.innerHTML = `<div class="page-intro"><div><h2>World backups</h2><p>Create and organize compressed copies of your Minecraft world.</p></div><button class="button button-primary" data-action="create-backup">ï¼‹ Create backup</button></div>
+  root.innerHTML = `<div class="page-intro"><div><h2>World backups</h2><p>Create and organize compressed copies of your Minecraft world.</p></div><button class="button button-primary" data-action="create-backup">+ Create backup</button></div>
     <div class="notice notice-warning"><strong>Before backing up:</strong> stop the Minecraft server first. A live copy can miss files while the world is being written.</div>
-    <article class="panel"><div class="panel-heading"><div><h3>Backup archive list</h3><p>ZIP files in your configured backups folder.</p></div><button class="button button-quiet" data-action="open-backups">Open folder</button></div><div id="backup-list" class="backup-list">${state.backups.length ? state.backups.map(backup => `<div class="backup-row"><div class="backup-icon">â–£</div><div class="backup-info"><strong>${esc(backup.name)}</strong><small>${new Date(backup.modifiedAt).toLocaleString()} Â· ${bytes(backup.sizeBytes)}</small></div><button class="button button-xs" data-action="show-backup" data-path="${esc(backup.path)}">Show file</button></div>`).join("") : `<div class="empty-state">No backups found yet. Stop the server and create your first backup.</div>`}</div></article>`;
+    <article class="panel"><div class="panel-heading"><div><h3>Backup archive list</h3><p>ZIP files in your configured backups folder.</p></div><button class="button button-quiet" data-action="open-backups">Open folder</button></div><div id="backup-list" class="backup-list">${state.backups.length ? state.backups.map(backup => `<div class="backup-row"><div class="backup-icon">ZIP</div><div class="backup-info"><strong>${esc(backup.name)}</strong><small>${new Date(backup.modifiedAt).toLocaleString()}  |  ${bytes(backup.sizeBytes)}</small></div><button class="button button-xs" data-action="show-backup" data-path="${esc(backup.path)}">Show file</button></div>`).join("") : `<div class="empty-state">No backups found yet. Stop the server and create your first backup.</div>`}</div></article>`;
 }
 function renderSystem() {
   const sys = state.snapshot?.system || {};
   const cpu = sys.cpuPercent == null ? 0 : sys.cpuPercent;
   const ram = sys.memoryUsedPercent || 0;
   root.innerHTML = `<div class="page-intro"><div><h2>System resources</h2><p>Live information about this computer. Metrics are sampled locally by the Dashboard process.</p></div><span class="subtle-tag">${esc(sys.platform || "Unknown OS")} ${esc(sys.release || "")}</span></div>
-    <section class="metrics-grid">${metricCard("CPU utilization", sys.cpuPercent == null ? "Samplingâ€¦" : `${cpu}%`, `${sys.cpuCores || "?"} logical processors`, "âŒ", cpu)}${metricCard("RAM utilization", `${ram}%`, `${bytes(sys.memoryUsedBytes)} used`, "â–¥", ram)}${metricCard("Available RAM", bytes(sys.memoryFreeBytes), `${bytes(sys.memoryTotalBytes)} total`, "â—«")}${metricCard("Operating system uptime", duration(sys.uptimeSeconds), esc(sys.hostname || "This computer"), "â—·")}</section>
+    <section class="metrics-grid">${metricCard("CPU utilization", sys.cpuPercent == null ? "Sampling..." : `${cpu}%`, `${sys.cpuCores || "?"} logical processors`, "\u2301", cpu)}${metricCard("RAM utilization", `${ram}%`, `${bytes(sys.memoryUsedBytes)} used`, "\u25A5", ram)}${metricCard("Available RAM", bytes(sys.memoryFreeBytes), `${bytes(sys.memoryTotalBytes)} total`, "\u25EB")}${metricCard("Operating system uptime", duration(sys.uptimeSeconds), esc(sys.hostname || "This computer"), "\u25F7")}</section>
     <article class="panel"><div class="panel-heading"><div><h3>Process monitoring</h3><p>Status of the Minecraft services managed or detected by Dashboard.</p></div></div><div class="table-list">${["server", "brain", "body"].map(name => { const p = state.statuses[name] || {}; return `<div class="table-row"><strong>${esc(name === "body" ? "MINEBRAIN body" : name === "brain" ? "Python brain" : "Minecraft server")}</strong><span>${statusPill(p.status || "stopped")}</span><span class="muted">${esc(p.pid ? `PID ${p.pid}` : p.detail || "Not running")}</span></div>`; }).join("")}</div></article>
     <article class="panel"><div class="panel-heading"><div><h3>About this computer</h3><p>Local environment details</p></div></div><div class="details-grid"><div><small>Hostname</small><strong>${esc(sys.hostname || "--")}</strong></div><div><small>Platform</small><strong>${esc(sys.platform || "--")}</strong></div><div><small>OS release</small><strong>${esc(sys.release || "--")}</strong></div><div><small>CPU cores</small><strong>${esc(sys.cpuCores || "--")}</strong></div></div></article>`;
 }
@@ -303,6 +327,22 @@ function settingText(name, label, value, type = "text") {
   return `<label class="field"><span>${esc(label)}</span><input name="${esc(name)}" type="${type}" value="${esc(value)}"></label>`;
 }
 function render() {
+  const activeElement = document.activeElement;
+  const activeIsInsideRoot = root.contains(activeElement);
+  const activeId = activeIsInsideRoot ? activeElement.id : "";
+  const activeValue = activeIsInsideRoot && "value" in activeElement ? activeElement.value : undefined;
+  const selectionStart = activeIsInsideRoot && typeof activeElement.selectionStart === "number" ? activeElement.selectionStart : null;
+  const selectionEnd = activeIsInsideRoot && typeof activeElement.selectionEnd === "number" ? activeElement.selectionEnd : null;
+  const activeForm = activeIsInsideRoot ? activeElement.closest("form") : null;
+  const activeFormId = activeForm?.id || "";
+  const activeFormIndex = activeForm ? Array.from(activeForm.elements).indexOf(activeElement) : -1;
+  const activeFormValues = activeForm ? Array.from(activeForm.elements).map((element, index) => ({
+    index,
+    type: element.type,
+    value: element.value,
+    checked: element.checked
+  })) : null;
+
   $("#page-title").textContent = TITLES[state.page] || "Overview";
   document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.page === state.page));
   if (state.page === "overview") renderOverview();
@@ -318,6 +358,34 @@ function render() {
   $("#overall-label").textContent = online ? `${online} service(s) detected` : "No services online";
   $("#overall-detail").textContent = online ? "Local services connected" : "Ready when you are";
   $("#footer-state").textContent = state.snapshot ? `Last refresh ${new Date().toLocaleTimeString()}` : "Waiting for first status check";
+
+  if (activeFormId) {
+    const nextForm = document.getElementById(activeFormId);
+    if (nextForm && activeFormValues) {
+      for (const saved of activeFormValues) {
+        const target = nextForm.elements[saved.index];
+        if (!target) continue;
+        if (saved.type === "checkbox" || saved.type === "radio") target.checked = saved.checked;
+        else if ("value" in target) target.value = saved.value;
+      }
+      const nextActive = nextForm.elements[activeFormIndex];
+      if (nextActive) {
+        nextActive.focus({ preventScroll: true });
+        if (selectionStart !== null && selectionEnd !== null && typeof nextActive.setSelectionRange === "function") {
+          try { nextActive.setSelectionRange(selectionStart, selectionEnd); } catch {}
+        }
+      }
+    }
+  } else if (activeId) {
+    const nextActive = document.getElementById(activeId);
+    if (nextActive) {
+      if (activeValue !== undefined && "value" in nextActive) nextActive.value = activeValue;
+      nextActive.focus({ preventScroll: true });
+      if (selectionStart !== null && selectionEnd !== null && typeof nextActive.setSelectionRange === "function") {
+        try { nextActive.setSelectionRange(selectionStart, selectionEnd); } catch {}
+      }
+    }
+  }
 }
 
 async function refresh() {
@@ -409,10 +477,15 @@ $("#app-root").addEventListener("click", async event => {
 });
 
 
+$("#app-root").addEventListener("input", event => {
+  if (event.target.id !== "activity-search") return;
+  state.activitySearch = event.target.value;
+  renderActivityFeed();
+});
+
 $("#app-root").addEventListener("change", event => {
   if (event.target.id === "activity-category") state.activityCategory = event.target.value;
   else if (event.target.id === "activity-limit") state.activityLimit = Number(event.target.value) || 250;
-  else if (event.target.id === "activity-search") state.activitySearch = event.target.value;
   else return;
   render();
 });

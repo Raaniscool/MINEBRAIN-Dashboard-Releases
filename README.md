@@ -5,7 +5,7 @@
 - **Activity Center** displays body telemetry and Dashboard process logs as readable, categorized events. Raw event details can be expanded per row.
 - **Copy readable** copies a compact summary of the currently filtered records. **Copy raw rows** copies the underlying records for detailed debugging. **Export full archive** saves the complete append-only NDJSON activity archive.
 - The archive is stored in the Electron app's user-data folder under `activity/minebrain-activity.ndjson`; it survives dashboard restarts.
-- **Live Inventory** displays Mineflayer inventory slots 0â€“45, including crafting, armor, storage, hotbar, and offhand, with counts and the selected hotbar slot. It updates from the body's existing `inventory_snapshot` telemetry.
+- **Live Inventory** displays Mineflayer inventory slots 0-45, including crafting, armor, storage, hotbar, and offhand, with counts and the selected hotbar slot. It updates from the body's existing `inventory_snapshot` telemetry.
 
 
 Windows-first Electron desktop control center for a local Minecraft Java server and MINEBRAIN.
@@ -56,13 +56,13 @@ The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is 
 
 To publish a new version:
 
-1. Increment `version` in `package.json` (for example, `0.2.3` to `0.2.4`).
+1. Increment `version` in `package.json` (for example, `0.2.4` to `0.2.5`).
 2. Commit and push the source changes to the release repository's `main` branch.
 3. Create and push the matching tag:
 
    ```powershell
-   git tag v0.2.4
-   git push origin v0.2.4
+   git tag v0.2.5
+   git push origin v0.2.5
    ```
 
 4. Wait for the `Build and publish Windows dashboard` GitHub Actions workflow to finish successfully.
@@ -82,10 +82,10 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.4. After its GitHub Actions build
+The prepared source version is v0.2.5. After its GitHub Actions build
 succeeds, verify that the Release contains all three assets:
 the NSIS installer, its .blockmap, and latest.yml.
 
-The v0.2.4 NSIS installer must be installed manually once to fix the
-updater bug in the previous installed version. Future releases can use
-the manual in-app update workflow.
+Version v0.2.5 also verifies the manual in-app update path from v0.2.4.
+After GitHub Actions publishes the release, an installed v0.2.4 NSIS build
+should detect v0.2.5, download it on request, and install after restart.
