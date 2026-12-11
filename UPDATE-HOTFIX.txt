@@ -1,0 +1,16 @@
+MINEBRAIN Dashboard 0.2.4 updater hotfix
+
+Fix:
+- Declares and initializes updateState in the Electron main process.
+- Prevents ReferenceError when the Check GitHub Releases action invokes app:check-updates.
+- Preserves manual update behavior: check, download, then restart to install.
+
+Build and release:
+- Use the included .github/workflows/release.yml.
+- The release workflow builds the NSIS installer without electron-builder publishing,
+  generates latest.yml, then uploads the installer, blockmap, and manifest together.
+- Tag must match package.json version (v0.2.4).
+
+The existing installed 0.2.3 build has the same updateState bug. Its update check
+cannot discover this hotfix; install the v0.2.4 NSIS installer manually once.
+After that, in-app manual update checks work for later releases.

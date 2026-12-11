@@ -1,6 +1,6 @@
 "use strict";
 
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu, Tray, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Menu, Tray, nativeImage } = require("electron");
 const { spawn, execFile } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -16,6 +16,8 @@ const execFileAsync = promisify(execFile);
 const PORTS = { minecraft: 25565, brain: 8765 };
 const TELEMETRY_PREFIX = "MINEBRAIN_DASHBOARD:";
 const LOG_LIMIT = 500;
+const ACTIVITY_CACHE_LIMIT = 5000;
+const ACTIVITY_INITIAL_READ_BYTES = 16 * 1024 * 1024;
 const managedProcesses = { server: null, brain: null, body: null };
 const processStatuses = {
   server: { status: "stopped", detail: "Not running", managed: false, pid: null },
@@ -24,10 +26,12 @@ const processStatuses = {
 };
 const recentLogs = [];
 const recentTelemetry = [];
+const recentActivity = [];
 let mainWindow = null;
 let tray = null;
 let allowQuit = false;
 let settings = null;
+let updateState = { status: "not-configured", message: "Updates are not configured." };
 let refreshTimer = null;
 let serverStartedAt = null;
 let lastMinecraftStatus = null;
@@ -84,22 +88,90 @@ function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+function activityArchivePath() {
+  return path.join(app.getPath("userData"), "activity", "minebrain-activity.ndjson");
+}
+
+function loadRecentActivity() {
+  const archivePath = activityArchivePath();
+  if (!fs.existsSync(archivePath)) return;
+  let descriptor = null;
+  try {
+    const stat = fs.statSync(archivePath);
+    const bytesToRead = Math.min(stat.size, ACTIVITY_INITIAL_READ_BYTES);
+    if (!bytesToRead) return;
+    descriptor = fs.openSync(archivePath, "r");
+    const buffer = Buffer.alloc(bytesToRead);
+    fs.readSync(descriptor, buffer, 0, bytesToRead, stat.size - bytesToRead);
+    let lines = buffer.toString("utf8").split(/\r?\n/);
+    if (stat.size > bytesToRead) lines = lines.slice(1); // Drop a possibly partial first line.
+    const parsed = [];
+    for (const line of lines.slice(-ACTIVITY_CACHE_LIMIT)) {
+      if (!line.trim()) continue;
+      try { parsed.push(JSON.parse(line)); } catch { /* Ignore a truncated final archive line. */ }
+    }
+    recentActivity.push(...parsed);
+  } catch (error) {
+    console.error("[DASHBOARD] Could not load activity archive:", error.message);
+  } finally {
+    if (descriptor !== null) fs.closeSync(descriptor);
+  }
+}
+
+function pushActivity(kind, data, timestamp = new Date().toISOString()) {
+  const item = { kind, timestamp, data };
+  try {
+    const archivePath = activityArchivePath();
+    fs.mkdirSync(path.dirname(archivePath), { recursive: true });
+    fs.appendFileSync(archivePath, `${JSON.stringify(item)}\n`, "utf8");
+  } catch (error) {
+    // Dashboard activity storage must not interrupt server or agent process handling.
+    console.error("[DASHBOARD] Could not append activity archive:", error.message);
+  }
+  recentActivity.push(item);
+  if (recentActivity.length > ACTIVITY_CACHE_LIMIT) {
+    recentActivity.splice(0, recentActivity.length - ACTIVITY_CACHE_LIMIT);
+  }
+  send("app:activity", item);
+}
+
 function pushLog(source, message, level = "info") {
-  const item = { source, message: String(message).slice(0, 3000), level, timestamp: new Date().toISOString() };
+  const fullMessage = String(message);
+  const timestamp = new Date().toISOString();
+  const item = { source, message: fullMessage.slice(0, 3000), level, timestamp };
   recentLogs.push(item);
   if (recentLogs.length > LOG_LIMIT) recentLogs.splice(0, recentLogs.length - LOG_LIMIT);
+  // Keep the complete line in the durable archive; the small in-memory console stays bounded.
+  pushActivity("log", { ...item, message: fullMessage }, timestamp);
   send("app:log", item);
 }
 
 function pushTelemetry(event) {
+  const envelope = event && typeof event === "object" ? event : { payload: { value: event } };
+  const payload = envelope.payload && typeof envelope.payload === "object"
+    ? envelope.payload
+    : envelope;
+  const recordType = String(envelope.type || "event");
   const item = {
-    eventType: String(event.event_type || event.type || "event"),
-    timestamp: event.timestamp || new Date().toISOString(),
-    data: event
+    eventType: String(payload.event_type || (recordType === "snapshot" ? "observation" : recordType)),
+    recordType,
+    timestamp: envelope.timestamp || payload.timestamp || new Date().toISOString(),
+    data: payload,
+    raw: envelope
   };
   recentTelemetry.push(item);
   if (recentTelemetry.length > LOG_LIMIT) recentTelemetry.splice(0, recentTelemetry.length - LOG_LIMIT);
+  pushActivity("telemetry", item, item.timestamp);
   send("app:telemetry", item);
+}
+
+function activityArchiveMeta() {
+  try {
+    const stat = fs.statSync(activityArchivePath());
+    return { sizeBytes: stat.size, cachedRecords: recentActivity.length };
+  } catch {
+    return { sizeBytes: 0, cachedRecords: recentActivity.length };
+  }
 }
 
 function sendStatus() {
@@ -108,6 +180,8 @@ function sendStatus() {
     settings: structuredClone(settings),
     logs: recentLogs.slice(-160),
     telemetry: recentTelemetry.slice(-160),
+    activity: recentActivity.slice(-2000),
+    activityMeta: activityArchiveMeta(),
     serverStartedAt
   });
 }
@@ -379,6 +453,8 @@ async function getSnapshot() {
     settings: structuredClone(settings),
     logs: readAllLogs(),
     telemetry: recentTelemetry.slice(-160),
+    activity: recentActivity.slice(-2000),
+    activityMeta: activityArchiveMeta(),
     serverStartedAt
   };
 }
@@ -621,9 +697,29 @@ ipcMain.handle("app:install-update", () => {
   updaterInstance.quitAndInstall();
 });
 ipcMain.handle("app:open-path", (_event, target) => shell.openPath(String(target || "")));
+ipcMain.handle("activity:copy-text", (_event, text) => {
+  const value = String(text || "");
+  if (value.length > 5_000_000) throw new Error("Copy text is too large. Choose a smaller activity range.");
+  clipboard.writeText(value);
+  return { ok: true, characters: value.length };
+});
+ipcMain.handle("activity:export-archive", async () => {
+  const archivePath = activityArchivePath();
+  if (!fs.existsSync(archivePath)) throw new Error("No activity archive has been created yet.");
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const result = await dialog.showSaveDialog(mainWindow, {
+    title: "Export MINEBRAIN activity archive",
+    defaultPath: path.join(app.getPath("documents"), `MINEBRAIN-activity-${stamp}.ndjson`),
+    filters: [{ name: "Newline-delimited JSON archive", extensions: ["ndjson", "jsonl"] }]
+  });
+  if (result.canceled || !result.filePath) return { canceled: true };
+  await fs.promises.copyFile(archivePath, result.filePath);
+  return { canceled: false, path: result.filePath, sizeBytes: fs.statSync(result.filePath).size };
+});
 
 app.whenReady().then(() => {
   loadSettings();
+  loadRecentActivity();
   createWindow();
   createTray();
   configureUpdater();

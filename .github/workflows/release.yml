@@ -31,9 +31,7 @@ jobs:
       - name: Run tests
         run: npm test
 
-      # Build only. Do not let electron-builder publish concurrently:
-      # that caused a duplicate-release 422 when it tried to upload the EXE
-      # and blockmap at the same time.
+      # Build only. Do not let electron-builder publish concurrently.
       - name: Build NSIS installer without publishing
         run: npm run dist:win:installer -- --publish never
 

@@ -1,4 +1,12 @@
-# MINEBRAIN Dashboard
+﻿# MINEBRAIN Dashboard
+
+## MINEBRAIN 0.2.4 dashboard additions
+
+- **Activity Center** displays body telemetry and Dashboard process logs as readable, categorized events. Raw event details can be expanded per row.
+- **Copy readable** copies a compact summary of the currently filtered records. **Copy raw rows** copies the underlying records for detailed debugging. **Export full archive** saves the complete append-only NDJSON activity archive.
+- The archive is stored in the Electron app's user-data folder under `activity/minebrain-activity.ndjson`; it survives dashboard restarts.
+- **Live Inventory** displays Mineflayer inventory slots 0â€“45, including crafting, armor, storage, hotbar, and offhand, with counts and the selected hotbar slot. It updates from the body's existing `inventory_snapshot` telemetry.
+
 
 Windows-first Electron desktop control center for a local Minecraft Java server and MINEBRAIN.
 
@@ -11,7 +19,8 @@ Windows-first Electron desktop control center for a local Minecraft Java server 
 - Allowlisted `server.properties` editor (server must be stopped).
 - ZIP world backups (server must be stopped).
 - Local CPU, RAM, OS, and process monitoring.
-- AI Monitor telemetry timeline.
+- Categorized Activity Center with readable and raw copy, plus full persistent NDJSON archive export.
+- Live Mineflayer inventory view with slot numbers, stacks, equipment, crafting, and hotbar selection.
 - Persistent local settings and system-tray behavior.
 - In-app GitHub Releases updater for the installed NSIS build.
 
@@ -43,12 +52,12 @@ The updater is configured for the public repository:
 
 `https://github.com/Raaniscool/MINEBRAIN-Dashboard-Releases`
 
-The release workflow runs tests, builds the NSIS installer without publishing, generates a SHA-512 `latest.yml` manifest, then uploads the installer, blockmap, and manifest in one GitHub Release action. Building and publishing are deliberately separate to avoid duplicate-release races.
+The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is pushed. It installs dependencies, runs tests, builds the Windows NSIS installer, and publishes the installer plus `latest.yml` to a GitHub Release using the repository's `GITHUB_TOKEN`.
 
 To publish a new version:
 
 1. Increment `version` in `package.json` (for example, `0.2.3` to `0.2.4`).
-2. Commit and push source changes to the release repository's `main` branch.
+2. Commit and push the source changes to the release repository's `main` branch.
 3. Create and push the matching tag:
 
    ```powershell
@@ -57,21 +66,26 @@ To publish a new version:
    ```
 
 4. Wait for the `Build and publish Windows dashboard` GitHub Actions workflow to finish successfully.
-5. Verify the GitHub Release contains all three assets: the NSIS `.exe` installer, its `.blockmap`, and `latest.yml`.
-6. The installed Dashboard can then use **Check updates**, **Download update**, and **Restart to install**.
+5. The installed Dashboard can then use **Check updates**, **Download update**, and **Restart to install**.
 
-Do not publish a tag until the matching source version is on `main`. The tag name must match `package.json` exactly with a leading `v`.
+Do not publish a tag until the matching source version is on `main`. The tag name must match the `package.json` version exactly with a leading `v`.
 
 ## Initial setup
 
-The initial installed NSIS version is a one-time manual installation. After that, future published releases can be installed from inside the app.
+This project must be committed to the public update repository once. The initial installed NSIS version is a one-time manual installation. After that, future published releases can be installed from inside the app.
 
 The release repository contains only dashboard application source and release artifacts. Do not add Minecraft worlds, player data, SQLite memory databases, credentials, or the private MinecraftAI source repository.
 
 ## Local data and safety
 
-Settings live in Electron's user-data folder. The updater changes application files only; it does not overwrite the configured MinecraftAI project folder, server folder, world saves, backups, or agent memory. Backups require the server to be stopped. Restore is intentionally not automated.
+Settings live in Electron's user-data folder. The updater changes application files only; it does not overwrite the configured MinecraftAI project folder, server folder, world saves, backups, or agent memory. Backups require the Minecraft server to be stopped. Restore is intentionally not automated.
 
 ## Current release
 
-Use v0.2.3 once its Actions build succeeds and its Release assets are verified. The required initial download is the NSIS Setup executable, not the portable build, blockmap, or source ZIP.
+The prepared source version is v0.2.4. After its GitHub Actions build
+succeeds, verify that the Release contains all three assets:
+the NSIS installer, its .blockmap, and latest.yml.
+
+The v0.2.4 NSIS installer must be installed manually once to fix the
+updater bug in the previous installed version. Future releases can use
+the manual in-app update workflow.

@@ -21,9 +21,12 @@ contextBridge.exposeInMainWorld("minebrain", {
   downloadUpdate: () => ipcRenderer.invoke("app:download-update"),
   installUpdate: () => ipcRenderer.invoke("app:install-update"),
   openPath: target => ipcRenderer.invoke("app:open-path", target),
+  copyText: text => ipcRenderer.invoke("activity:copy-text", text),
+  exportActivityArchive: () => ipcRenderer.invoke("activity:export-archive"),
   onStatus: callback => ipcRenderer.on("app:status", (_event, value) => callback(value)),
   onSnapshot: callback => ipcRenderer.on("app:snapshot", (_event, value) => callback(value)),
   onLog: callback => ipcRenderer.on("app:log", (_event, value) => callback(value)),
   onTelemetry: callback => ipcRenderer.on("app:telemetry", (_event, value) => callback(value)),
+  onActivity: callback => ipcRenderer.on("app:activity", (_event, value) => callback(value)),
   onUpdate: callback => ipcRenderer.on("app:update", (_event, value) => callback(value))
 });
