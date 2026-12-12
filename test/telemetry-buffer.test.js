@@ -74,13 +74,18 @@ test("preserves order across multiple batches and flushes on close", async () =>
 test("bounds queued records and reports dropped records", async () => {
   const temp = await temporaryArchive();
   let dropReport = null;
+  let releaseWrite;
+  const writeGate = new Promise(resolve => { releaseWrite = resolve; });
   const writer = createTelemetryBuffer({
     filePath: temp.filePath,
     maxBatchSize: 10,
     maxQueueSize: 2,
     fsPromises: {
       mkdir: (...args) => fs.promises.mkdir(...args),
-      appendFile: () => new Promise(() => {})
+      appendFile: async (...args) => {
+        await writeGate;
+        return fs.promises.appendFile(...args);
+      }
     },
     onDrop: (count, total) => { dropReport = { count, total }; }
   });
@@ -91,6 +96,12 @@ test("bounds queued records and reports dropped records", async () => {
     writer.enqueue({ id: 3 });
     assert.deepEqual(dropReport, { count: 1, total: 1 });
     assert.equal(writer.pendingCount, 2);
+    const closing = writer.close();
+    releaseWrite();
+    await closing;
+    const rows = (await fs.promises.readFile(temp.filePath, "utf8"))
+      .trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(rows.map(row => row.id), [2, 3]);
   } finally {
     await temp.cleanup();
   }
