@@ -5,6 +5,8 @@
 - **Activity Center** displays body telemetry and Dashboard process logs as readable, categorized events. Raw event details can be expanded per row.
 - **Copy readable** copies a compact summary of the currently filtered records. **Copy raw rows** copies the underlying records for detailed debugging. **Export full archive** saves the complete append-only NDJSON activity archive.
 - The archive is stored in the Electron app's user-data folder under `activity/minebrain-activity.ndjson`; it survives dashboard restarts.
+- Buffered archive writes, batched telemetry delivery, and coalesced renderer updates keep busy MINEBRAIN sessions from blocking the control panel.
+- Activity detail JSON is generated only when a row is expanded, keeping the timeline light while preserving the full local archive.
 - **Live Inventory** displays Mineflayer inventory slots 0-45, including crafting, armor, storage, hotbar, and offhand, with counts and the selected hotbar slot. It updates from the body's existing `inventory_snapshot` telemetry.
 
 
