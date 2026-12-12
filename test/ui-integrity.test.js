@@ -78,9 +78,9 @@ test("form value restoration uses stable form element indexes", () => {
 
 test("sidebar displays the exact packaged Dashboard version", () => {
   assert.match(index, /class="sidebar-version" id="app-version">DASHBOARD<\/div>/);
-  assert.doesNotMatch(index, /DASHBOARD\\s+0\\.2\\.\\d+/);
-  assert.match(main, /ipcMain\\.handle\\("app:get-version", \\(\\) => app\\.getVersion\\(\\)\\)/);
-  assert.match(preload, /getAppVersion:\\s*\\(\\) => ipcRenderer\\.invoke\\("app:get-version"\\)/);
-  assert.match(renderer, /await window\\.minebrain\\.getAppVersion\\(\\)/);
-  assert.match(renderer, /versionLabel\\.textContent = version \\?/);
+  assert.doesNotMatch(index, /DASHBOARD\s+0\.2\.\d+/);
+  assert.match(main, /ipcMain\.handle\("app:get-version", \(\) => app\.getVersion\(\)\)/);
+  assert.match(preload, /getAppVersion:\s*\(\) => ipcRenderer\.invoke\("app:get-version"\)/);
+  assert.match(renderer, /await window\.minebrain\.getAppVersion\(\)/);
+  assert.match(renderer, /versionLabel\.textContent = version \?/);
 });
