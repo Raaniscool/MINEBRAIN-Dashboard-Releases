@@ -7,6 +7,8 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
+const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
+const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 
 const c = (...codes) => String.fromCharCode(...codes);
@@ -60,4 +62,28 @@ test("form value restoration uses stable form element indexes", () => {
   assert.match(renderer, /index,\s*type: element\.type/);
   assert.match(renderer, /const target = nextForm\.elements\[saved\.index\]/);
   assert.doesNotMatch(renderer, /saved\.name/);
+});
+
+test("activity archive writes do not synchronously block the Electron main process", () => {
+  assert.match(main, /createWriteStream\(archivePath, \{ flags: "a", encoding: "utf8" \}\)/);
+  assert.doesNotMatch(main, /appendFileSync\(archivePath/);
+});
+
+test("live activity is sent to the renderer in batches", () => {
+  assert.match(main, /app:activity-batch/);
+  assert.match(preload, /onActivityBatch/);
+  assert.match(renderer, /window\.minebrain\.onActivityBatch\(receiveActivityBatch\)/);
+  assert.match(renderer, /function receiveActivityBatch\(batch\)/);
+});
+
+test("dashboard uses one push-based status refresh and coalesces UI renders", () => {
+  assert.match(main, /SNAPSHOT_INTERVAL_MS = 5000/);
+  assert.match(main, /getSnapshot\(\{ includeHistory: false \}\)/);
+  assert.doesNotMatch(renderer, /setInterval\(refresh,\s*3000\)/);
+  assert.match(renderer, /function scheduleRender\(delay = 180\)/);
+});
+
+test("Activity Center caps rendered rows to keep large sessions responsive", () => {
+  assert.match(renderer, /Math\.min\(250, Number\(state\.activityLimit\) \|\| 250\)/);
+  assert.doesNotMatch(renderer, /\[50, 100, 250, 500, 1000\]/);
 });
