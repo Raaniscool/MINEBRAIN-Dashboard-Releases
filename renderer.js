@@ -348,8 +348,19 @@ function renderInventory() {
 }
 
 function restoreInventoryFromActivity() {
-  const latest = [...state.activity].reverse().find(entry => entry.kind === "telemetry" && entry.data?.eventType === "inventory_snapshot");
-  if (latest?.data?.data?.slots) state.inventory = latest.data.data;
+  const latest = [...state.activity].reverse().find(entry =>
+    entry.kind === "telemetry" &&
+    entry.data?.eventType === "inventory_snapshot"
+  );
+  const payload = latest?.data?.data;
+  // New telemetry records store inventory directly; older activity archives
+  // retain the original body envelope with inventory nested in payload.data.
+  const inventory = Array.isArray(payload?.slots)
+    ? payload
+    : Array.isArray(payload?.data?.slots)
+      ? payload.data
+      : null;
+  if (inventory) state.inventory = inventory;
 }
 
 function renderBackups() {
