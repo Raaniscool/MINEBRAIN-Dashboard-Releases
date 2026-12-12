@@ -19,6 +19,22 @@ const state = {
 };
 
 const TITLES = { overview: "Overview", server: "Server management", ai: "Activity Center", inventory: "Live Inventory", backups: "World backups", system: "System resources", settings: "Settings" };
+const activityEntryIds = new WeakMap();
+const activityEntriesById = new Map();
+let nextActivityEntryId = 0;
+
+function activityEntryId(entry) {
+  let id = activityEntryIds.get(entry);
+  if (!id) {
+    id = String(++nextActivityEntryId);
+    activityEntryIds.set(entry, id);
+  }
+  activityEntriesById.set(id, entry);
+  while (activityEntriesById.size > 4000) {
+    activityEntriesById.delete(activityEntriesById.keys().next().value);
+  }
+  return id;
+}
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -230,8 +246,39 @@ function renderActivityFeed() {
 
 function renderActivityEntry(entry) {
   const category = activityCategory(entry);
-  const index = state.activity.indexOf(entry);
-  return `<article class="activity-entry"><div class="activity-entry-heading"><span class="activity-category activity-category-${esc(category)}">${esc(category)}</span><time>${new Date(entry.timestamp).toLocaleString()}</time></div><div class="activity-entry-summary">${esc(activitySummary(entry))}</div><details data-activity-index="${index}"><summary>View recorded details</summary><pre></pre></details></article>`;
+  const id = activityEntryId(entry);
+  return `<article class="activity-entry"><div class="activity-entry-heading"><span class="activity-category activity-category-${esc(category)}">${esc(category)}</span><time>${new Date(entry.timestamp).toLocaleString()}</time></div><div class="activity-entry-summary">${esc(activitySummary(entry))}</div><details data-activity-id="${id}"><summary>View recorded details</summary><pre></pre></details></article>`;
+}
+
+function appendActivityBatchToFeed(entries) {
+  const feed = root.querySelector(".activity-feed");
+  if (!feed) {
+    scheduleRender();
+    return;
+  }
+
+  const matching = entries.filter(activityMatches);
+  for (const entry of matching.slice().reverse()) {
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = renderActivityEntry(entry);
+    if (wrapper.firstElementChild) feed.prepend(wrapper.firstElementChild);
+  }
+
+  const limit = Number(state.activityLimit) || 250;
+  while (feed.children.length > limit) feed.lastElementChild.remove();
+
+  const filtered = state.activity.filter(activityMatches);
+  const visibleCount = Math.min(limit, filtered.length);
+  const metrics = root.querySelectorAll(".ai-metrics .metric-value");
+  if (metrics[0]) metrics[0].textContent = String(state.activity.length);
+  if (metrics[1]) metrics[1].textContent = String(filtered.length);
+  if (metrics[2]) metrics[2].textContent = filtered.length ? activityCategory(filtered[filtered.length - 1]) : "Waiting";
+
+  const hint = root.querySelector(".activity-center-panel .hint-line");
+  if (hint) hint.textContent = `Showing ${visibleCount} of ${filtered.length} matching cached records. The full archive is retained separately on disk.`;
+  root.querySelectorAll('[data-action="copy-activity"], [data-action="copy-activity-raw"]').forEach(button => {
+    button.disabled = visibleCount === 0;
+  });
 }
 
 function renderAi() {
@@ -439,7 +486,7 @@ $("#app-root").addEventListener("click", async event => {
     const details = detailSummary.parentElement;
     setTimeout(() => {
       if (!details.open || details.dataset.loaded === "true") return;
-      const entry = state.activity[Number(details.dataset.activityIndex)];
+      const entry = activityEntriesById.get(details.dataset.activityId);
       if (!entry) return;
       const raw = entry.kind === "telemetry" ? (entry.data.raw || entry.data.data || entry.data) : entry.data;
       const pre = details.querySelector("pre");
@@ -568,11 +615,11 @@ window.minebrain.onSnapshot(snapshot => {
   state.activity = snapshot.activity || state.activity;
   state.activityMeta = snapshot.activityMeta || state.activityMeta;
   restoreInventoryFromActivity();
-  render();
+  if (state.page !== "ai") render();
 });
 window.minebrain.onStatus(value => {
   if (value.processes) state.statuses = value.processes;
-  scheduleRender();
+  if (state.page !== "ai") scheduleRender();
 });
 window.minebrain.onActivityBatch(items => {
   if (!Array.isArray(items) || !items.length) return;
@@ -587,7 +634,8 @@ window.minebrain.onActivityBatch(items => {
     }
   }
   state.activityMeta.cachedRecords = Math.max(state.activityMeta.cachedRecords || 0, state.activity.length);
-  if (["overview", "server", "ai", "inventory"].includes(state.page)) scheduleRender();
+  if (state.page === "ai") appendActivityBatchToFeed(items);
+  else if (["overview", "server", "inventory"].includes(state.page)) scheduleRender();
 });
 window.minebrain.onUpdate(value => { state.update = value; if (state.page === "settings") render(); });
 setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString(); }, 1000);
