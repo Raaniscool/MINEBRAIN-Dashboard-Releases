@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld("minebrain", {
   onLog: callback => ipcRenderer.on("app:log", (_event, value) => callback(value)),
   onTelemetry: callback => ipcRenderer.on("app:telemetry", (_event, value) => callback(value)),
   onActivity: callback => ipcRenderer.on("app:activity", (_event, value) => callback(value)),
+  onActivityBatch: callback => ipcRenderer.on("app:activity-batch", (_event, value) => callback(value)),
   onUpdate: callback => ipcRenderer.on("app:update", (_event, value) => callback(value))
 });
