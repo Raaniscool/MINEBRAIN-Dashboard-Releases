@@ -289,8 +289,41 @@ function renderAi() {
   const options = categories.map(category => `<option value="${category}" ${state.activityCategory === category ? "selected" : ""}>${category === "all" ? "All activity" : category[0].toUpperCase() + category.slice(1)}</option>`).join("");
   const archiveBytes = bytes(state.activityMeta.sizeBytes || 0);
   const captured = state.activity.length;
+  const memory = state.snapshot?.memory || {};
+  const memoryReady = memory.status === "ok";
+  const memorySize = memoryReady ? bytes(memory.totalBytes) : "Unavailable";
+  const experienceCount = memoryReady
+    ? Number(memory.recordTotal || 0).toLocaleString()
+    : "--";
+  const trainingUpdates = memoryReady
+    ? Number(memory.trainingUpdateCount || 0).toLocaleString()
+    : "--";
+  const checkpointLabel = memoryReady
+    ? memory.checkpointExists ? "Saved" : "Missing"
+    : "--";
+  const duplicateBytes = Number(memory.duplicateTransitionJsonBytes || 0);
+  const lastTraining = memory.lastTrainingUpdate?.created_at
+    ? new Date(memory.lastTrainingUpdate.created_at).toLocaleString()
+    : "No PPO update recorded";
+  const memoryWarning = memoryReady && duplicateBytes > 0
+    ? `<div class="notice notice-warning"><strong>Experience storage can be compacted.</strong> The current schema contains about ${bytes(duplicateBytes)} of duplicated transition observations. Stop the brain and body, then run <code>python -m memory.optimize</code> from the MinecraftAI folder. The command creates a verified backup before changing the database.</div>`
+    : memory.status === "unavailable"
+      ? `<div class="notice notice-warning"><strong>Memory statistics unavailable.</strong> ${esc(memory.reason || "Check the project folder and Python environment in Settings.")}</div>`
+      : memory.status === "missing"
+        ? `<div class="notice"><strong>No experience database yet.</strong> Start MINEBRAIN to create its local memory store.</div>`
+        : "";
   root.innerHTML = `<div class="page-intro"><div><h2>Activity Center</h2><p>A readable timeline of MINEBRAIN decisions, observations, inventory changes, navigation, training, and process logs.</p></div><span class="subtle-tag">LIVE  |  FULL ARCHIVE</span></div>
     <section class="metrics-grid ai-metrics">${metricCard("Records loaded", String(captured), "Recent records available in this view", "LOG")}${metricCard("Filtered results", String(filtered.length), "Matching the current filters", "\u2315")}${metricCard("Latest category", items.length ? activityCategory(items[0]) : "Waiting", "Most recent visible record", "\u25C8")}${metricCard("Archive size", archiveBytes, "Full history stored locally", "\u25A4")}</section>
+    <section class="metrics-grid ai-metrics">
+      ${metricCard("Experience database", memorySize, `Schema ${memoryReady ? memory.schemaVersion : "--"} · ${experienceCount} saved records`, "DB")}
+      ${metricCard("PPO training updates", trainingUpdates, memory.lastTrainingUpdate ? `Latest batch: ${Number(memory.lastTrainingUpdate.batch_size || 0).toLocaleString()} samples` : "No optimizer updates recorded", "PPO")}
+      ${metricCard("Trained checkpoint", checkpointLabel, memory.checkpointModifiedAt ? `Saved ${new Date(memory.checkpointModifiedAt * 1000).toLocaleString()}` : "Separate from the baseline model", "MODEL")}
+      ${metricCard("Training configuration", memoryReady ? (state.snapshot?.settings?.baseline ? "Baseline" : "Enabled") : "--", state.snapshot?.settings?.baseline ? "PPO updates are paused" : "PPO updates are enabled", "MODE")}
+    </section>
+    <article class="panel"><div class="panel-heading"><div><h3>Memory and learning health</h3><p>Live read-only statistics from MINEBRAIN's SQLite experience database and checkpoint folder.</p></div>${statusPill(memory.status === "ok" ? "online" : memory.status === "missing" ? "stopped" : "error")}</div>
+      <div class="details-grid"><div><small>Observations</small><strong>${memoryReady ? Number(memory.recordCounts.observations || 0).toLocaleString() : "--"}</strong></div><div><small>Events</small><strong>${memoryReady ? Number(memory.recordCounts.events || 0).toLocaleString() : "--"}</strong></div><div><small>Transitions</small><strong>${memoryReady ? Number(memory.transitionCount || 0).toLocaleString() : "--"}</strong></div><div><small>Neural decisions</small><strong>${memoryReady ? Number(memory.decisionCount || 0).toLocaleString() : "--"}</strong></div><div><small>Last PPO update</small><strong>${esc(lastTraining)}</strong></div><div><small>Storage</small><strong>${memoryReady ? `DB ${bytes(memory.databaseBytes)} · WAL ${bytes(memory.walBytes)}` : "--"}</strong></div></div>
+      ${memoryWarning}
+    </article>
     <article class="panel activity-center-panel"><div class="panel-heading"><div><h3>Recorded activity</h3><p>Details are collapsed by default so large sessions stay readable. Nothing is deleted when you change filters.</p></div><div class="activity-actions"><button class="button button-quiet" data-action="copy-activity" ${items.length ? "" : "disabled"}>Copy readable</button><button class="button button-quiet" data-action="copy-activity-raw" ${items.length ? "" : "disabled"}>Copy raw rows</button><button class="button button-primary" data-action="export-activity">Export full archive</button></div></div>
       <div class="activity-toolbar"><label class="field"><span>Category</span><select id="activity-category">${options}</select></label><label class="field"><span>Search activity</span><input id="activity-search" value="${esc(state.activitySearch)}" placeholder="Search events, actions, entities..."></label><label class="field"><span>Show latest</span><select id="activity-limit">${[50, 100, 250, 500, 1000].map(value => `<option value="${value}" ${limit === value ? "selected" : ""}>${value} records</option>`).join("")}</select></label></div>
       <div class="activity-archive-note">Every received body telemetry record and Dashboard process log is appended to a local NDJSON archive. Export Full Archive includes the complete raw records, not just the visible rows.</div>
