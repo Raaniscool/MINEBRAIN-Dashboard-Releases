@@ -55,6 +55,12 @@ test("empty inventory slots use a centered dot placeholder", () => {
   assert.ok(renderer.includes(': "\\u00B7"'));
 });
 
+test("inventory restoration supports normalized and legacy archived snapshots", () => {
+  assert.match(renderer, /const payload = latest\?\.data\?\.data/);
+  assert.match(renderer, /Array\.isArray\(payload\?\.slots\)/);
+  assert.match(renderer, /Array\.isArray\(payload\?\.data\?\.slots\)/);
+});
+
 test("form value restoration uses stable form element indexes", () => {
   assert.match(renderer, /Array\.from\(activeForm\.elements\)\.map\(\(element, index\) => \(\{/);
   assert.match(renderer, /index,\s*type: element\.type/);
