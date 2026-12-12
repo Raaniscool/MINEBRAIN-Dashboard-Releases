@@ -82,10 +82,16 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.5. After its GitHub Actions build
-succeeds, verify that the Release contains all three assets:
-the NSIS installer, its .blockmap, and latest.yml.
+The prepared source version is v0.2.6. This version focuses on reducing
+Dashboard overhead during high-volume MINEBRAIN sessions:
 
-Version v0.2.5 also verifies the manual in-app update path from v0.2.4.
-After GitHub Actions publishes the release, an installed v0.2.4 NSIS build
-should detect v0.2.5, download it on request, and install after restart.
+- Activity records are appended through an asynchronous, bounded buffer.
+- Archive writes are combined into batches instead of blocking the Electron main process per event.
+- Activity updates are sent to the renderer in batches.
+- The renderer coalesces UI refreshes and no longer runs a second full-snapshot polling loop.
+- Activity detail JSON is formatted only when a row is expanded.
+- Pending archive records are flushed during normal Dashboard shutdown.
+
+The v0.2.6 validation workflow runs the Node test suite and JavaScript syntax
+checks. After the release workflow succeeds, verify that the GitHub Release
+contains the NSIS installer, its .blockmap, and latest.yml.
