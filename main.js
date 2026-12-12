@@ -642,6 +642,7 @@ function configureUpdater() {
 
 let updaterInstance = null;
 
+ipcMain.handle("app:get-version", () => app.getVersion());
 ipcMain.handle("app:get-state", async () => getSnapshot());
 ipcMain.handle("process:start-all", (_event, options) => startAll(options || {}));
 ipcMain.handle("process:start", (_event, name) => startOne(name));

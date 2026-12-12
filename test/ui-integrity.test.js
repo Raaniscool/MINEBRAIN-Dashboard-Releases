@@ -9,6 +9,8 @@ const root = path.join(__dirname, "..");
 const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
 const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
 
 const c = (...codes) => String.fromCharCode(...codes);
 const knownBrokenSequences = [
@@ -71,4 +73,14 @@ test("form value restoration uses stable form element indexes", () => {
   assert.match(renderer, /index,\s*type: element\.type/);
   assert.match(renderer, /const target = nextForm\.elements\[saved\.index\]/);
   assert.doesNotMatch(renderer, /saved\.name/);
+});
+
+
+test("sidebar displays the exact packaged Dashboard version", () => {
+  assert.match(index, /class="sidebar-version" id="app-version">DASHBOARD<\/div>/);
+  assert.doesNotMatch(index, /DASHBOARD\s+0\.2\.\d+/);
+  assert.match(main, /ipcMain\.handle\("app:get-version", \(\) => app\.getVersion\(\)\)/);
+  assert.match(preload, /getAppVersion:\s*\(\) => ipcRenderer\.invoke\("app:get-version"\)/);
+  assert.match(renderer, /await window\.minebrain\.getAppVersion\(\)/);
+  assert.match(renderer, /versionLabel\.textContent = version \?/);
 });

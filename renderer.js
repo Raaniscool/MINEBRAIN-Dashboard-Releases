@@ -63,6 +63,17 @@ function toast(message, tone = "info") {
   $("#toast-container").appendChild(item);
   setTimeout(() => item.remove(), 4200);
 }
+async function renderAppVersion() {
+  const versionLabel = $("#app-version");
+  if (!versionLabel) return;
+  try {
+    const version = await window.minebrain.getAppVersion();
+    versionLabel.textContent = version ? `DASHBOARD ${version}` : "DASHBOARD";
+  } catch {
+    versionLabel.textContent = "DASHBOARD";
+  }
+}
+
 let scheduledRenderTimer = null;
 function scheduleRender() {
   if (scheduledRenderTimer !== null) return;
@@ -650,4 +661,5 @@ window.minebrain.onActivityBatch(items => {
 });
 window.minebrain.onUpdate(value => { state.update = value; if (state.page === "settings") render(); });
 setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString(); }, 1000);
+renderAppVersion();
 refresh();
