@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
 contextBridge.exposeInMainWorld("minebrain", {
+  getAppVersion: () => ipcRenderer.invoke("app:get-version"),
   getState: () => ipcRenderer.invoke("app:get-state"),
   startAll: options => ipcRenderer.invoke("process:start-all", options || {}),
   startProcess: name => ipcRenderer.invoke("process:start", name),
