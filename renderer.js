@@ -182,12 +182,18 @@ function activitySummary(entry) {
   return details ? `${readable}  |  ${details}` : readable;
 }
 
+const activitySearchCache = new WeakMap();
+
 function activityMatches(entry) {
   const category = activityCategory(entry);
   if (state.activityCategory !== "all" && category !== state.activityCategory) return false;
   const search = state.activitySearch.trim().toLowerCase();
   if (!search) return true;
-  const haystack = `${activitySummary(entry)} ${JSON.stringify(entry.data || {})}`.toLowerCase();
+  let haystack = activitySearchCache.get(entry);
+  if (!haystack) {
+    haystack = `${activitySummary(entry)} ${JSON.stringify(entry.data || {})}`.toLowerCase();
+    activitySearchCache.set(entry, haystack);
+  }
   return haystack.includes(search);
 }
 
@@ -217,8 +223,8 @@ function renderActivityFeed() {
 
 function renderActivityEntry(entry) {
   const category = activityCategory(entry);
-  const raw = entry.kind === "telemetry" ? (entry.data.raw || entry.data.data || entry.data) : entry.data;
-  return `<article class="activity-entry"><div class="activity-entry-heading"><span class="activity-category activity-category-${esc(category)}">${esc(category)}</span><time>${new Date(entry.timestamp).toLocaleString()}</time></div><div class="activity-entry-summary">${esc(activitySummary(entry))}</div><details><summary>View recorded details</summary><pre>${esc(JSON.stringify(raw, null, 2))}</pre></details></article>`;
+  const recordIndex = state.activity.indexOf(entry);
+  return `<article class="activity-entry"><div class="activity-entry-heading"><span class="activity-category activity-category-${esc(category)}">${esc(category)}</span><time>${new Date(entry.timestamp).toLocaleString()}</time></div><div class="activity-entry-summary">${esc(activitySummary(entry))}</div><details class="activity-details" data-activity-index="${recordIndex}"><summary>View recorded details</summary><pre></pre></details></article>`;
 }
 
 function renderAi() {
@@ -328,7 +334,7 @@ function settingText(name, label, value, type = "text") {
 }
 let renderTimer = null;
 
-function scheduleRender(delay = 180) {
+function scheduleRender(delay = 350) {
   if (renderTimer !== null) return;
   renderTimer = setTimeout(() => {
     renderTimer = null;
@@ -486,6 +492,20 @@ $("#app-root").addEventListener("click", async event => {
   } catch (error) { toast(error.message, "error"); }
 });
 
+
+$("#app-root").addEventListener("toggle", event => {
+  const details = event.target;
+  if (details?.tagName !== "DETAILS" || !details.classList.contains("activity-details") ||
+      !details.open || details.dataset.loaded === "true") return;
+  const entry = state.activity[Number(details.dataset.activityIndex)];
+  if (!entry) return;
+  const raw = entry.kind === "telemetry" ? (entry.data.raw || entry.data.data || entry.data) : entry.data;
+  const pre = details.querySelector("pre");
+  if (pre) {
+    pre.textContent = JSON.stringify(raw, null, 2);
+    details.dataset.loaded = "true";
+  }
+}, true);
 
 $("#app-root").addEventListener("input", event => {
   if (event.target.id !== "activity-search") return;
