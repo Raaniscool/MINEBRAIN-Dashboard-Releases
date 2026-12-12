@@ -82,8 +82,7 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.6. This version focuses on reducing
-Dashboard overhead during high-volume MINEBRAIN sessions:
+The prepared source version is v0.2.7. This version improves Dashboard telemetry connectivity and performance:
 
 - Activity records are appended through an asynchronous, bounded buffer.
 - Archive writes are combined into batches instead of blocking the Electron main process per event.
@@ -91,7 +90,8 @@ Dashboard overhead during high-volume MINEBRAIN sessions:
 - The renderer coalesces UI refreshes and no longer runs a second full-snapshot polling loop.
 - Activity detail JSON is formatted only when a row is expanded.
 - Pending archive records are flushed during normal Dashboard shutdown.
+- A loopback-only telemetry receiver accepts body events even when the agent was started externally from PowerShell.
 
-The v0.2.6 validation workflow runs the Node test suite and JavaScript syntax
+The v0.2.7 validation workflow runs the Node test suite and JavaScript syntax
 checks. After the release workflow succeeds, verify that the GitHub Release
 contains the NSIS installer, its .blockmap, and latest.yml.

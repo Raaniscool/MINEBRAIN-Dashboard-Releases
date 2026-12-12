@@ -12,10 +12,12 @@ const { readServerProperties, updatePropertiesFile, EDITABLE_KEYS } = require(".
 const { getSystemMetrics } = require("./lib/system-metrics");
 const packageInfo = require("./package.json");
 const { createTelemetryBuffer } = require("./lib/telemetry-buffer");
+const { createTelemetryReceiver } = require("./lib/telemetry-receiver");
 
 const execFileAsync = promisify(execFile);
 const PORTS = { minecraft: 25565, brain: 8765 };
 const TELEMETRY_PREFIX = "MINEBRAIN_DASHBOARD:";
+const BODY_TELEMETRY_PORT = 8766;
 const LOG_LIMIT = 500;
 const ACTIVITY_CACHE_LIMIT = 5000;
 const ACTIVITY_INITIAL_READ_BYTES = 16 * 1024 * 1024;
@@ -34,6 +36,7 @@ const recentActivity = [];
 const pendingActivityIpc = [];
 let activityIpcTimer = null;
 let activityArchiveWriter = null;
+let telemetryReceiver = null;
 let mainWindow = null;
 let tray = null;
 let allowQuit = false;
@@ -748,6 +751,15 @@ app.whenReady().then(() => {
     onError: (error, count) => console.error("[DASHBOARD] Could not archive " + count + " activity records:", error.message),
     onDrop: (count, total) => console.error("[DASHBOARD] Activity archive queue overflow. Dropped " + count + " records (" + total + " total).")
   });
+  telemetryReceiver = createTelemetryReceiver({
+    host: "127.0.0.1",
+    port: BODY_TELEMETRY_PORT,
+    onMessage: pushTelemetry,
+    onError: error => console.error("[DASHBOARD] Body telemetry receiver:", error.message)
+  });
+  telemetryReceiver.listen()
+    .then(() => console.log("[DASHBOARD] Listening for local MINEBRAIN body telemetry on port " + BODY_TELEMETRY_PORT + "."))
+    .catch(error => pushLog("dashboard", "Could not start local body telemetry receiver: " + error.message, "warning"));
   loadRecentActivity();
   createWindow();
   createTray();
@@ -783,8 +795,9 @@ app.on("before-quit", event => {
   if (activityArchiveWriter && !archiveShutdownStarted) {
     event.preventDefault();
     archiveShutdownStarted = true;
-    activityArchiveWriter.close()
-      .catch(error => console.error("[DASHBOARD] Could not flush activity archive:", error.message))
-      .finally(() => app.quit());
+    Promise.allSettled([
+      activityArchiveWriter.close(),
+      telemetryReceiver ? telemetryReceiver.close() : Promise.resolve()
+    ]).finally(() => app.quit());
   }
 });
