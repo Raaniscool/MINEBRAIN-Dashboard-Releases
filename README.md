@@ -1,6 +1,6 @@
 ﻿# MINEBRAIN Dashboard
 
-## MINEBRAIN 0.2.4 dashboard additions
+## MINEBRAIN Dashboard additions
 
 - **Activity Center** displays body telemetry and Dashboard process logs as readable, categorized events. Raw event details can be expanded per row.
 - **Copy readable** copies a compact summary of the currently filtered records. **Copy raw rows** copies the underlying records for detailed debugging. **Export full archive** saves the complete append-only NDJSON activity archive.
@@ -82,7 +82,7 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.7. This version improves Dashboard telemetry connectivity and performance:
+The prepared source version is v0.2.8. This version fixes live and archived inventory restoration and enables PPO training by default for fresh Dashboard settings. It also includes the telemetry normalization and performance improvements from v0.2.7:
 
 - Activity records are appended through an asynchronous, bounded buffer.
 - Archive writes are combined into batches instead of blocking the Electron main process per event.
