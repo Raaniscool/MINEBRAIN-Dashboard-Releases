@@ -11,6 +11,7 @@ const { pingMinecraft } = require("./lib/minecraft-status");
 const { readServerProperties, updatePropertiesFile, EDITABLE_KEYS } = require("./lib/server-properties");
 const { getSystemMetrics } = require("./lib/system-metrics");
 const packageInfo = require("./package.json");
+const { createTelemetryBuffer } = require("./lib/telemetry-buffer");
 
 const execFileAsync = promisify(execFile);
 const PORTS = { minecraft: 25565, brain: 8765 };
@@ -18,6 +19,9 @@ const TELEMETRY_PREFIX = "MINEBRAIN_DASHBOARD:";
 const LOG_LIMIT = 500;
 const ACTIVITY_CACHE_LIMIT = 5000;
 const ACTIVITY_INITIAL_READ_BYTES = 16 * 1024 * 1024;
+const ACTIVITY_IPC_BATCH_MS = 75;
+const ACTIVITY_IPC_BATCH_SIZE = 128;
+const ACTIVITY_IPC_QUEUE_LIMIT = 3000;
 const managedProcesses = { server: null, brain: null, body: null };
 const processStatuses = {
   server: { status: "stopped", detail: "Not running", managed: false, pid: null },
@@ -27,6 +31,9 @@ const processStatuses = {
 const recentLogs = [];
 const recentTelemetry = [];
 const recentActivity = [];
+const pendingActivityIpc = [];
+let activityIpcTimer = null;
+let activityArchiveWriter = null;
 let mainWindow = null;
 let tray = null;
 let allowQuit = false;
@@ -88,6 +95,29 @@ function send(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
 
+function flushActivityIpc() {
+  if (activityIpcTimer) {
+    clearTimeout(activityIpcTimer);
+    activityIpcTimer = null;
+  }
+  if (!pendingActivityIpc.length) return;
+  const batch = pendingActivityIpc.splice(0, pendingActivityIpc.length);
+  send("app:activity-batch", batch);
+}
+
+function queueActivityIpc(item) {
+  pendingActivityIpc.push(item);
+  if (pendingActivityIpc.length > ACTIVITY_IPC_QUEUE_LIMIT) {
+    pendingActivityIpc.splice(0, pendingActivityIpc.length - ACTIVITY_IPC_QUEUE_LIMIT);
+  }
+  if (pendingActivityIpc.length >= ACTIVITY_IPC_BATCH_SIZE) {
+    flushActivityIpc();
+  } else if (!activityIpcTimer) {
+    activityIpcTimer = setTimeout(flushActivityIpc, ACTIVITY_IPC_BATCH_MS);
+    if (typeof activityIpcTimer.unref === "function") activityIpcTimer.unref();
+  }
+}
+
 function activityArchivePath() {
   return path.join(app.getPath("userData"), "activity", "minebrain-activity.ndjson");
 }
@@ -120,19 +150,12 @@ function loadRecentActivity() {
 
 function pushActivity(kind, data, timestamp = new Date().toISOString()) {
   const item = { kind, timestamp, data };
-  try {
-    const archivePath = activityArchivePath();
-    fs.mkdirSync(path.dirname(archivePath), { recursive: true });
-    fs.appendFileSync(archivePath, `${JSON.stringify(item)}\n`, "utf8");
-  } catch (error) {
-    // Dashboard activity storage must not interrupt server or agent process handling.
-    console.error("[DASHBOARD] Could not append activity archive:", error.message);
-  }
+  if (activityArchiveWriter) activityArchiveWriter.enqueue(item);
   recentActivity.push(item);
   if (recentActivity.length > ACTIVITY_CACHE_LIMIT) {
     recentActivity.splice(0, recentActivity.length - ACTIVITY_CACHE_LIMIT);
   }
-  send("app:activity", item);
+  queueActivityIpc(item);
 }
 
 function pushLog(source, message, level = "info") {
@@ -143,7 +166,6 @@ function pushLog(source, message, level = "info") {
   if (recentLogs.length > LOG_LIMIT) recentLogs.splice(0, recentLogs.length - LOG_LIMIT);
   // Keep the complete line in the durable archive; the small in-memory console stays bounded.
   pushActivity("log", { ...item, message: fullMessage }, timestamp);
-  send("app:log", item);
 }
 
 function pushTelemetry(event) {
@@ -162,7 +184,6 @@ function pushTelemetry(event) {
   recentTelemetry.push(item);
   if (recentTelemetry.length > LOG_LIMIT) recentTelemetry.splice(0, recentTelemetry.length - LOG_LIMIT);
   pushActivity("telemetry", item, item.timestamp);
-  send("app:telemetry", item);
 }
 
 function activityArchiveMeta() {
@@ -719,17 +740,51 @@ ipcMain.handle("activity:export-archive", async () => {
 
 app.whenReady().then(() => {
   loadSettings();
+  activityArchiveWriter = createTelemetryBuffer({
+    filePath: activityArchivePath(),
+    flushIntervalMs: 250,
+    maxBatchSize: 64,
+    maxQueueSize: 20000,
+    onError: (error, count) => console.error("[DASHBOARD] Could not archive " + count + " activity records:", error.message),
+    onDrop: (count, total) => console.error("[DASHBOARD] Activity archive queue overflow. Dropped " + count + " records (" + total + " total).")
+  });
   loadRecentActivity();
   createWindow();
   createTray();
   configureUpdater();
-  refreshTimer = setInterval(() => {
-    getSnapshot().then(snapshot => send("app:snapshot", snapshot)).catch(error => pushLog("dashboard", error.message, "warning"));
-  }, 2500);
+  let snapshotInFlight = false;
+  refreshTimer = setInterval(async () => {
+    if (snapshotInFlight) return;
+    snapshotInFlight = true;
+    try {
+      const snapshot = await getSnapshot();
+      send("app:snapshot", snapshot);
+    } catch (error) {
+      pushLog("dashboard", error.message, "warning");
+    } finally {
+      snapshotInFlight = false;
+    }
+  }, 5000);
   app.on("activate", () => { if (mainWindow) mainWindow.show(); else createWindow(); });
 });
 
-app.on("before-quit", () => {
+let archiveShutdownStarted = false;
+app.on("before-quit", event => {
   if (refreshTimer) clearInterval(refreshTimer);
-  if (tray) tray.destroy();
+  if (activityIpcTimer) {
+    clearTimeout(activityIpcTimer);
+    activityIpcTimer = null;
+  }
+  flushActivityIpc();
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  if (activityArchiveWriter && !archiveShutdownStarted) {
+    event.preventDefault();
+    archiveShutdownStarted = true;
+    activityArchiveWriter.close()
+      .catch(error => console.error("[DASHBOARD] Could not flush activity archive:", error.message))
+      .finally(() => app.quit());
+  }
 });
