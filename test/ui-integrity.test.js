@@ -80,10 +80,17 @@ test("dashboard uses one push-based status refresh and coalesces UI renders", ()
   assert.match(main, /SNAPSHOT_INTERVAL_MS = 5000/);
   assert.match(main, /getSnapshot\(\{ includeHistory: false \}\)/);
   assert.doesNotMatch(renderer, /setInterval\(refresh,\s*3000\)/);
-  assert.match(renderer, /function scheduleRender\(delay = 180\)/);
+  assert.match(renderer, /function scheduleRender\(delay = 350\)/);
 });
 
 test("Activity Center caps rendered rows to keep large sessions responsive", () => {
   assert.match(renderer, /Math\.min\(250, Number\(state\.activityLimit\) \|\| 250\)/);
   assert.doesNotMatch(renderer, /\[50, 100, 250, 500, 1000\]/);
+});
+
+test("Activity Center loads large JSON details only when expanded", () => {
+  assert.match(renderer, /class="activity-details" data-activity-index=/);
+  assert.match(renderer, /addEventListener\("toggle", event => \{/);
+  assert.match(renderer, /details\.querySelector\("pre"\)/);
+  assert.doesNotMatch(renderer, /<pre>\\${esc\(JSON\.stringify\(raw, null, 2\)\)}<\\/pre>/);
 });
