@@ -76,7 +76,7 @@ test("bounds queued records and reports dropped records", async () => {
   let dropReport = null;
   const writer = createTelemetryBuffer({
     filePath: temp.filePath,
-    maxBatchSize: 1,
+    maxBatchSize: 10,
     maxQueueSize: 2,
     fsPromises: {
       mkdir: (...args) => fs.promises.mkdir(...args),
@@ -90,7 +90,7 @@ test("bounds queued records and reports dropped records", async () => {
     writer.enqueue({ id: 2 });
     writer.enqueue({ id: 3 });
     assert.deepEqual(dropReport, { count: 1, total: 1 });
-    assert.ok(writer.pendingCount <= 3);
+    assert.equal(writer.pendingCount, 2);
   } finally {
     await temp.cleanup();
   }
