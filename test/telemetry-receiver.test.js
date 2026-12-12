@@ -72,3 +72,21 @@ test("rejects malformed telemetry without crashing the receiver", async () => {
     await receiver.close();
   }
 });
+
+test("closes active body connections when Dashboard shuts down", async () => {
+  const receiver = createTelemetryReceiver({ port: 0 });
+  const address = await receiver.listen();
+  const client = net.createConnection({ host: "127.0.0.1", port: address.port });
+  await new Promise((resolve, reject) => {
+    client.once("connect", resolve);
+    client.once("error", reject);
+  });
+
+  try {
+    await receiver.close();
+    assert.equal(client.destroyed, true);
+  } finally {
+    client.destroy();
+  }
+});
+
