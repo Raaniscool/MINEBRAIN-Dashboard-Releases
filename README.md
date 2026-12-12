@@ -1,6 +1,6 @@
 ﻿# MINEBRAIN Dashboard
 
-## MINEBRAIN 0.2.4 dashboard additions
+## MINEBRAIN 0.2.6 dashboard additions
 
 - **Activity Center** displays body telemetry and Dashboard process logs as readable, categorized events. Raw event details can be expanded per row.
 - **Copy readable** copies a compact summary of the currently filtered records. **Copy raw rows** copies the underlying records for detailed debugging. **Export full archive** saves the complete append-only NDJSON activity archive.
@@ -82,7 +82,7 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.5. After its GitHub Actions build
+The prepared source version is v0.2.6. After its GitHub Actions build
 succeeds, verify that the Release contains all three assets:
 the NSIS installer, its .blockmap, and latest.yml.
 
