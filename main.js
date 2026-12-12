@@ -18,6 +18,9 @@ const TELEMETRY_PREFIX = "MINEBRAIN_DASHBOARD:";
 const LOG_LIMIT = 500;
 const ACTIVITY_CACHE_LIMIT = 5000;
 const ACTIVITY_INITIAL_READ_BYTES = 16 * 1024 * 1024;
+const ACTIVITY_BATCH_INTERVAL_MS = 200;
+const ACTIVITY_BATCH_SIZE = 64;
+const SNAPSHOT_INTERVAL_MS = 5000;
 const managedProcesses = { server: null, brain: null, body: null };
 const processStatuses = {
   server: { status: "stopped", detail: "Not running", managed: false, pid: null },
@@ -33,6 +36,10 @@ let allowQuit = false;
 let settings = null;
 let updateState = { status: "not-configured", message: "Updates are not configured." };
 let refreshTimer = null;
+let refreshInFlight = false;
+let activityWriter = null;
+let activityBatchTimer = null;
+let pendingActivityBatch = [];
 let serverStartedAt = null;
 let lastMinecraftStatus = null;
 
@@ -118,21 +125,47 @@ function loadRecentActivity() {
   }
 }
 
+function getActivityWriter() {
+  if (activityWriter && !activityWriter.destroyed) return activityWriter;
+  const archivePath = activityArchivePath();
+  fs.mkdirSync(path.dirname(archivePath), { recursive: true });
+  activityWriter = fs.createWriteStream(archivePath, { flags: "a", encoding: "utf8" });
+  activityWriter.on("error", error => {
+    console.error("[DASHBOARD] Could not append activity archive:", error.message);
+    activityWriter = null;
+  });
+  return activityWriter;
+}
+
+function flushActivityBatch() {
+  if (activityBatchTimer) {
+    clearTimeout(activityBatchTimer);
+    activityBatchTimer = null;
+  }
+  if (!pendingActivityBatch.length) return;
+  const batch = pendingActivityBatch;
+  pendingActivityBatch = [];
+  send("app:activity-batch", batch);
+}
+
 function pushActivity(kind, data, timestamp = new Date().toISOString()) {
   const item = { kind, timestamp, data };
   try {
-    const archivePath = activityArchivePath();
-    fs.mkdirSync(path.dirname(archivePath), { recursive: true });
-    fs.appendFileSync(archivePath, `${JSON.stringify(item)}\n`, "utf8");
+    // Use a buffered stream instead of blocking Electron's main thread on every record.
+    getActivityWriter().write(`${JSON.stringify(item)}\n`);
   } catch (error) {
-    // Dashboard activity storage must not interrupt server or agent process handling.
     console.error("[DASHBOARD] Could not append activity archive:", error.message);
   }
   recentActivity.push(item);
   if (recentActivity.length > ACTIVITY_CACHE_LIMIT) {
     recentActivity.splice(0, recentActivity.length - ACTIVITY_CACHE_LIMIT);
   }
-  send("app:activity", item);
+  pendingActivityBatch.push(item);
+  if (pendingActivityBatch.length >= ACTIVITY_BATCH_SIZE) {
+    flushActivityBatch();
+  } else if (!activityBatchTimer) {
+    activityBatchTimer = setTimeout(flushActivityBatch, ACTIVITY_BATCH_INTERVAL_MS);
+  }
 }
 
 function pushLog(source, message, level = "info") {
@@ -143,7 +176,6 @@ function pushLog(source, message, level = "info") {
   if (recentLogs.length > LOG_LIMIT) recentLogs.splice(0, recentLogs.length - LOG_LIMIT);
   // Keep the complete line in the durable archive; the small in-memory console stays bounded.
   pushActivity("log", { ...item, message: fullMessage }, timestamp);
-  send("app:log", item);
 }
 
 function pushTelemetry(event) {
@@ -162,7 +194,6 @@ function pushTelemetry(event) {
   recentTelemetry.push(item);
   if (recentTelemetry.length > LOG_LIMIT) recentTelemetry.splice(0, recentTelemetry.length - LOG_LIMIT);
   pushActivity("telemetry", item, item.timestamp);
-  send("app:telemetry", item);
 }
 
 function activityArchiveMeta() {
@@ -175,13 +206,10 @@ function activityArchiveMeta() {
 }
 
 function sendStatus() {
+  // Status changes are small and frequent; history is delivered separately in batches.
   send("app:status", {
     processes: structuredClone(processStatuses),
     settings: structuredClone(settings),
-    logs: recentLogs.slice(-160),
-    telemetry: recentTelemetry.slice(-160),
-    activity: recentActivity.slice(-2000),
-    activityMeta: activityArchiveMeta(),
     serverStartedAt
   });
 }
@@ -430,7 +458,8 @@ async function getServerStatus() {
   }
 }
 
-async function getSnapshot() {
+async function getSnapshot(options = {}) {
+  const includeHistory = options.includeHistory !== false;
   const serverStatus = await getServerStatus();
   const brainOnline = await checkPort(Number(settings.brainPort));
   if (brainOnline && processStatuses.brain.status === "stopped") updateProcess("brain", "external", "Python brain detected on port", false, null);
@@ -451,9 +480,11 @@ async function getSnapshot() {
     propertiesExist: props.exists,
     system: getSystemMetrics(),
     settings: structuredClone(settings),
-    logs: readAllLogs(),
-    telemetry: recentTelemetry.slice(-160),
-    activity: recentActivity.slice(-2000),
+    ...(includeHistory ? {
+      logs: readAllLogs(),
+      telemetry: recentTelemetry.slice(-60),
+      activity: recentActivity.slice(-500)
+    } : {}),
     activityMeta: activityArchiveMeta(),
     serverStartedAt
   };
@@ -628,7 +659,7 @@ function configureUpdater() {
 
 let updaterInstance = null;
 
-ipcMain.handle("app:get-state", async () => getSnapshot());
+ipcMain.handle("app:get-state", async () => getSnapshot({ includeHistory: true }));
 ipcMain.handle("process:start-all", (_event, options) => startAll(options || {}));
 ipcMain.handle("process:start", (_event, name) => startOne(name));
 ipcMain.handle("process:stop", (_event, name) => stopOne(name));
@@ -723,13 +754,25 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   configureUpdater();
-  refreshTimer = setInterval(() => {
-    getSnapshot().then(snapshot => send("app:snapshot", snapshot)).catch(error => pushLog("dashboard", error.message, "warning"));
-  }, 2500);
+  refreshTimer = setInterval(async () => {
+    if (refreshInFlight || !mainWindow || mainWindow.isDestroyed()) return;
+    refreshInFlight = true;
+    try {
+      const snapshot = await getSnapshot({ includeHistory: false });
+      send("app:snapshot", snapshot);
+    } catch (error) {
+      pushLog("dashboard", error.message, "warning");
+    } finally {
+      refreshInFlight = false;
+    }
+  }, SNAPSHOT_INTERVAL_MS);
   app.on("activate", () => { if (mainWindow) mainWindow.show(); else createWindow(); });
 });
 
 app.on("before-quit", () => {
   if (refreshTimer) clearInterval(refreshTimer);
+  if (activityBatchTimer) clearTimeout(activityBatchTimer);
+  flushActivityBatch();
+  if (activityWriter && !activityWriter.destroyed) activityWriter.end();
   if (tray) tray.destroy();
 });
