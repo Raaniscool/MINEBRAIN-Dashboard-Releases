@@ -8,7 +8,9 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
 const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
+const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+const packageInfo = require(path.join(root, "package.json"));
 
 const c = (...codes) => String.fromCharCode(...codes);
 const knownBrokenSequences = [
@@ -64,6 +66,19 @@ test("inventory restoration supports normalized and legacy archived snapshots", 
 
 test("fresh Dashboard settings enable PPO training by default", () => {
   assert.match(main, /baseline:\s*false/);
+});
+
+test("Dashboard reads experience and training metrics without writing the database", () => {
+  assert.match(main, /async function getMemoryMetrics/);
+  assert.match(main, /PRAGMA query_only = ON/);
+  assert.match(main, /memory: await getMemoryMetrics\(\)/);
+  assert.match(renderer, /Memory and learning health/);
+  assert.match(renderer, /duplicateTransitionJsonBytes/);
+});
+
+test("Dashboard package and visible footer use version 0.2.8", () => {
+  assert.equal(packageInfo.version, "0.2.8");
+  assert.ok(index.includes("DASHBOARD 0.2.8"));
 });
 
 test("form value restoration uses stable form element indexes", () => {
