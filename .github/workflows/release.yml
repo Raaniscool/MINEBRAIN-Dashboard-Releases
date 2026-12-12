@@ -31,11 +31,11 @@ jobs:
       - name: Run tests
         run: npm test
 
-      # Build only. Do not let electron-builder publish concurrently.
-      - name: Build NSIS installer without publishing
-        run: npm run dist:win:installer -- --publish never
+      # Build both targets in one electron-builder invocation so dist is not recreated between them.
+      - name: Build installer and portable app without publishing
+        run: npm run dist:win -- --publish never
 
-      - name: Generate updater manifest
+      - name: Verify artifacts and generate updater manifest
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
@@ -46,9 +46,12 @@ jobs:
           $installerName = "MINEBRAIN-Dashboard-$version-x64.exe"
           $installerPath = Join-Path "dist" $installerName
           $blockmapPath = "$installerPath.blockmap"
+          $portableName = "MINEBRAIN-Dashboard-$version-Portable.exe"
+          $portablePath = Join-Path "dist" $portableName
 
           if (-not (Test-Path $installerPath)) { throw "Installer missing: $installerPath" }
           if (-not (Test-Path $blockmapPath)) { throw "Blockmap missing: $blockmapPath" }
+          if (-not (Test-Path $portablePath)) { throw "Portable build missing: $portablePath" }
 
           $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $installerPath))
           $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData($bytes))
@@ -75,7 +78,7 @@ jobs:
           Write-Host "Generated dist/latest.yml for $installerName"
           Get-ChildItem dist -File | Select-Object Name, Length
 
-      - name: Publish installer and updater metadata
+      - name: Publish installer, portable app, and updater metadata
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
@@ -83,6 +86,7 @@ jobs:
           files: |
             dist/MINEBRAIN-Dashboard-*-x64.exe
             dist/MINEBRAIN-Dashboard-*-x64.exe.blockmap
+            dist/MINEBRAIN-Dashboard-*-Portable.exe
             dist/latest.yml
           fail_on_unmatched_files: true
           overwrite_files: true
