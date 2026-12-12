@@ -89,8 +89,9 @@ test("Activity Center caps rendered rows to keep large sessions responsive", () 
 });
 
 test("Activity Center loads large JSON details only when expanded", () => {
-  assert.match(renderer, /class="activity-details" data-activity-index=/);
+  const entryRenderer = renderer.match(/function renderActivityEntry\(entry\) \{[\\s\\S]*?\\n\}/)?.[0] || "";
+  assert.ok(entryRenderer.length > 0);
+  assert.doesNotMatch(entryRenderer, /JSON\.stringify/);
   assert.match(renderer, /addEventListener\("toggle", event => \{/);
-  assert.match(renderer, /details\.querySelector\("pre"\)/);
-  assert.doesNotMatch(renderer, /<pre>\\${esc\(JSON\.stringify\(raw, null, 2\)\)}<\\/pre>/);
+  assert.match(renderer, /pre\.textContent = JSON\.stringify\(raw, null, 2\)/);
 });
