@@ -7,6 +7,7 @@ const path = require("node:path");
 
 const root = path.join(__dirname, "..");
 const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
+const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 
 const c = (...codes) => String.fromCharCode(...codes);
@@ -53,6 +54,16 @@ test("Activity Center live filtering refreshes count and copy controls", () => {
 
 test("empty inventory slots use a centered dot placeholder", () => {
   assert.ok(renderer.includes(': "\\u00B7"'));
+});
+
+test("inventory restoration supports normalized and legacy archived snapshots", () => {
+  assert.match(renderer, /const payload = latest\?\.data\?\.data/);
+  assert.match(renderer, /Array\.isArray\(payload\?\.slots\)/);
+  assert.match(renderer, /Array\.isArray\(payload\?\.data\?\.slots\)/);
+});
+
+test("fresh Dashboard settings enable PPO training by default", () => {
+  assert.match(main, /baseline:\s*false/);
 });
 
 test("form value restoration uses stable form element indexes", () => {

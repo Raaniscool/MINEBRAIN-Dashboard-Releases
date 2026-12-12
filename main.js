@@ -57,7 +57,7 @@ function defaultSettings() {
     brainPort: 8765,
     javaCommand: "java",
     nodeCommand: "node",
-    baseline: true,
+    baseline: false,
     startServer: true,
     backupsDir: path.join(home, "Documents", "MinecraftAI", "backups")
   };
