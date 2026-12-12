@@ -444,6 +444,149 @@ async function getServerStatus() {
   }
 }
 
+let memoryMetricsCache = { checkedAt: 0, value: null };
+
+async function getMemoryMetrics() {
+  if (memoryMetricsCache.value && Date.now() - memoryMetricsCache.checkedAt < 10000) {
+    return memoryMetricsCache.value;
+  }
+
+  const projectDir = path.resolve(settings.projectDir);
+  const databasePath = path.join(projectDir, "data", "minebrain_memory.sqlite3");
+  const pythonPath = process.platform === "win32"
+    ? path.join(projectDir, ".venv", "Scripts", "python.exe")
+    : path.join(projectDir, ".venv", "bin", "python");
+
+  if (!fs.existsSync(pythonPath)) {
+    const value = { status: "unavailable", reason: "Python virtual environment not found." };
+    memoryMetricsCache = { checkedAt: Date.now(), value };
+    return value;
+  }
+
+  const script = String.raw`
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+database = Path(sys.argv[1]).resolve()
+project = Path(sys.argv[2]).resolve()
+
+if not database.is_file():
+    print(json.dumps({"status": "missing"}))
+    raise SystemExit(0)
+
+connection = None
+try:
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=2)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA query_only = ON")
+    tables = {
+        row["name"] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+
+    def count_rows(table):
+        if table not in tables:
+            return 0
+        return int(connection.execute("SELECT COUNT(*) FROM " + table).fetchone()[0])
+
+    record_counts = {"observations": 0, "events": 0}
+    if "records" in tables:
+        for row in connection.execute(
+            "SELECT message_type, COUNT(*) AS total FROM records GROUP BY message_type"
+        ):
+            if row["message_type"] == "observation":
+                record_counts["observations"] = int(row["total"])
+            elif row["message_type"] == "event":
+                record_counts["events"] = int(row["total"])
+
+    transition_columns = set()
+    if "transitions" in tables:
+        transition_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(transitions)")
+        }
+
+    duplicate_json_bytes = 0
+    if {"observation_json", "next_observation_json"}.issubset(transition_columns):
+        duplicate_json_bytes = int(connection.execute(
+            """
+            SELECT COALESCE(SUM(
+                length(CAST(observation_json AS BLOB)) +
+                length(CAST(next_observation_json AS BLOB))
+            ), 0)
+            FROM transitions
+            """
+        ).fetchone()[0])
+
+    last_update = None
+    if "training_updates" in tables:
+        row = connection.execute(
+            """
+            SELECT update_count, total_timesteps, batch_size, reward_mean, created_at
+            FROM training_updates
+            ORDER BY training_update_id DESC LIMIT 1
+            """
+        ).fetchone()
+        if row:
+            last_update = dict(row)
+
+    file_sizes = {}
+    for suffix in ("", "-wal", "-shm"):
+        file_path = Path(str(database) + suffix)
+        file_sizes[suffix or "database"] = (
+            file_path.stat().st_size if file_path.is_file() else 0
+        )
+
+    checkpoint = project / "checkpoints" / "minebrain_ppo_v5.pt"
+    baseline = project / "checkpoints" / "minebrain_actor_critic_v5.pt"
+
+    print(json.dumps({
+        "status": "ok",
+        "schemaVersion": int(connection.execute("PRAGMA user_version").fetchone()[0]),
+        "recordCounts": record_counts,
+        "recordTotal": sum(record_counts.values()),
+        "transitionCount": count_rows("transitions"),
+        "decisionCount": count_rows("decisions"),
+        "trainingUpdateCount": count_rows("training_updates"),
+        "lastTrainingUpdate": last_update,
+        "duplicateTransitionJsonBytes": duplicate_json_bytes,
+        "databaseBytes": file_sizes["database"],
+        "walBytes": file_sizes["-wal"],
+        "shmBytes": file_sizes["-shm"],
+        "totalBytes": sum(file_sizes.values()),
+        "checkpointExists": checkpoint.is_file(),
+        "checkpointBytes": checkpoint.stat().st_size if checkpoint.is_file() else 0,
+        "checkpointModifiedAt": checkpoint.stat().st_mtime if checkpoint.is_file() else None,
+        "baselineCheckpointExists": baseline.is_file()
+    }))
+except Exception as error:
+    print(json.dumps({"status": "unavailable", "reason": str(error)}))
+finally:
+    if connection is not None:
+        connection.close()
+`;
+
+  try {
+    const { stdout } = await execFileAsync(
+      pythonPath,
+      ["-c", script, databasePath, projectDir],
+      { timeout: 6000, maxBuffer: 256 * 1024, windowsHide: true }
+    );
+    const value = JSON.parse(stdout.trim());
+    memoryMetricsCache = { checkedAt: Date.now(), value };
+    return value;
+  } catch (error) {
+    const value = {
+      status: "unavailable",
+      reason: error && error.message ? error.message : String(error)
+    };
+    memoryMetricsCache = { checkedAt: Date.now(), value };
+    return value;
+  }
+}
+
 async function getSnapshot() {
   const serverStatus = await getServerStatus();
   const brainOnline = await checkPort(Number(settings.brainPort));
@@ -464,6 +607,7 @@ async function getSnapshot() {
     properties: props.values,
     propertiesExist: props.exists,
     system: getSystemMetrics(),
+    memory: await getMemoryMetrics(),
     settings: structuredClone(settings),
     logs: readAllLogs(),
     telemetry: recentTelemetry.slice(-160),
