@@ -13,6 +13,7 @@ const { getSystemMetrics } = require("./lib/system-metrics");
 const packageInfo = require("./package.json");
 const { createTelemetryBuffer } = require("./lib/telemetry-buffer");
 const { createTelemetryReceiver } = require("./lib/telemetry-receiver");
+const { normalizeTelemetryEnvelope } = require("./lib/telemetry-normalizer");
 
 const execFileAsync = promisify(execFile);
 const PORTS = { minecraft: 25565, brain: 8765 };
@@ -172,18 +173,7 @@ function pushLog(source, message, level = "info") {
 }
 
 function pushTelemetry(event) {
-  const envelope = event && typeof event === "object" ? event : { payload: { value: event } };
-  const payload = envelope.payload && typeof envelope.payload === "object"
-    ? envelope.payload
-    : envelope;
-  const recordType = String(envelope.type || "event");
-  const item = {
-    eventType: String(payload.event_type || (recordType === "snapshot" ? "observation" : recordType)),
-    recordType,
-    timestamp: envelope.timestamp || payload.timestamp || new Date().toISOString(),
-    data: payload,
-    raw: envelope
-  };
+  const item = normalizeTelemetryEnvelope(event);
   recentTelemetry.push(item);
   if (recentTelemetry.length > LOG_LIMIT) recentTelemetry.splice(0, recentTelemetry.length - LOG_LIMIT);
   pushActivity("telemetry", item, item.timestamp);
