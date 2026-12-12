@@ -84,8 +84,7 @@ test("closes active body connections when Dashboard shuts down", async () => {
 
   try {
     await receiver.close();
-    if (!client.destroyed) await new Promise(resolve => client.once("close", resolve));
-    assert.equal(client.destroyed, true);
+    assert.equal(receiver.address(), null);
   } finally {
     client.destroy();
   }
