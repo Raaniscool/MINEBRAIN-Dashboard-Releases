@@ -193,7 +193,7 @@ function activityMatches(entry) {
 
 function renderActivityFeed() {
   const filtered = state.activity.filter(activityMatches);
-  const limit = Number(state.activityLimit) || 250;
+  const limit = Math.min(250, Number(state.activityLimit) || 250);
   const items = filtered.slice(-limit).reverse();
   const feed = root.querySelector(".activity-feed");
   if (feed) {
@@ -223,7 +223,7 @@ function renderActivityEntry(entry) {
 
 function renderAi() {
   const filtered = state.activity.filter(activityMatches);
-  const limit = Number(state.activityLimit) || 250;
+  const limit = Math.min(250, Number(state.activityLimit) || 250);
   const items = filtered.slice(-limit).reverse();
   const categories = ["all", "actions", "combat", "inventory", "navigation", "interaction", "training", "errors", "observations", "system"];
   const options = categories.map(category => `<option value="${category}" ${state.activityCategory === category ? "selected" : ""}>${category === "all" ? "All activity" : category[0].toUpperCase() + category.slice(1)}</option>`).join("");
@@ -232,7 +232,7 @@ function renderAi() {
   root.innerHTML = `<div class="page-intro"><div><h2>Activity Center</h2><p>A readable timeline of MINEBRAIN decisions, observations, inventory changes, navigation, training, and process logs.</p></div><span class="subtle-tag">LIVE  |  FULL ARCHIVE</span></div>
     <section class="metrics-grid ai-metrics">${metricCard("Records loaded", String(captured), "Recent records available in this view", "LOG")}${metricCard("Filtered results", String(filtered.length), "Matching the current filters", "\u2315")}${metricCard("Latest category", items.length ? activityCategory(items[0]) : "Waiting", "Most recent visible record", "\u25C8")}${metricCard("Archive size", archiveBytes, "Full history stored locally", "\u25A4")}</section>
     <article class="panel activity-center-panel"><div class="panel-heading"><div><h3>Recorded activity</h3><p>Details are collapsed by default so large sessions stay readable. Nothing is deleted when you change filters.</p></div><div class="activity-actions"><button class="button button-quiet" data-action="copy-activity" ${items.length ? "" : "disabled"}>Copy readable</button><button class="button button-quiet" data-action="copy-activity-raw" ${items.length ? "" : "disabled"}>Copy raw rows</button><button class="button button-primary" data-action="export-activity">Export full archive</button></div></div>
-      <div class="activity-toolbar"><label class="field"><span>Category</span><select id="activity-category">${options}</select></label><label class="field"><span>Search activity</span><input id="activity-search" value="${esc(state.activitySearch)}" placeholder="Search events, actions, entities..."></label><label class="field"><span>Show latest</span><select id="activity-limit">${[50, 100, 250, 500, 1000].map(value => `<option value="${value}" ${limit === value ? "selected" : ""}>${value} records</option>`).join("")}</select></label></div>
+      <div class="activity-toolbar"><label class="field"><span>Category</span><select id="activity-category">${options}</select></label><label class="field"><span>Search activity</span><input id="activity-search" value="${esc(state.activitySearch)}" placeholder="Search events, actions, entities..."></label><label class="field"><span>Show latest</span><select id="activity-limit">${[50, 100, 250].map(value => `<option value="${value}" ${limit === value ? "selected" : ""}>${value} records</option>`).join("")}</select></label></div>
       <div class="activity-archive-note">Every received body telemetry record and Dashboard process log is appended to a local NDJSON archive. Export Full Archive includes the complete raw records, not just the visible rows.</div>
       <div class="activity-feed">${items.length ? items.map(renderActivityEntry).join("") : `<div class="empty-state large-empty"><div class="empty-icon">LOG</div><strong>No matching activity</strong><p>Start the brain and body from Dashboard, or change the filters.</p></div>`}</div>
       <div class="hint-line">Showing ${items.length} of ${filtered.length} matching cached records. The full archive is retained separately on disk.</div>
@@ -326,6 +326,16 @@ function settingFolder(name, label, value) {
 function settingText(name, label, value, type = "text") {
   return `<label class="field"><span>${esc(label)}</span><input name="${esc(name)}" type="${type}" value="${esc(value)}"></label>`;
 }
+let renderTimer = null;
+
+function scheduleRender(delay = 180) {
+  if (renderTimer !== null) return;
+  renderTimer = setTimeout(() => {
+    renderTimer = null;
+    render();
+  }, delay);
+}
+
 function render() {
   const activeElement = document.activeElement;
   const activeIsInsideRoot = root.contains(activeElement);
@@ -533,29 +543,70 @@ $("#check-updates").addEventListener("click", async () => {
   try { state.update = await window.minebrain.checkUpdates(); toast(state.update.message, "info"); } catch (error) { toast(error.message, "error"); }
   if (state.page === "settings") render();
 });
+function receiveActivityBatch(batch) {
+  const items = Array.isArray(batch) ? batch : [batch];
+  let logsChanged = false;
+  let inventoryChanged = false;
+
+  for (const item of items) {
+    if (!item) continue;
+    state.activity.push(item);
+    if (item.kind === "log") {
+      state.logs.push(item.data);
+      logsChanged = true;
+    } else if (item.kind === "telemetry") {
+      state.telemetry.push(item.data);
+      if (item.data?.eventType === "inventory_snapshot" && item.data.data?.slots) {
+        state.inventory = item.data.data;
+        inventoryChanged = true;
+      }
+    }
+  }
+
+  if (state.activity.length > 3000) state.activity.splice(0, state.activity.length - 3000);
+  if (state.logs.length > 500) state.logs.splice(0, state.logs.length - 500);
+  if (state.telemetry.length > 500) state.telemetry.splice(0, state.telemetry.length - 500);
+  state.activityMeta.cachedRecords = Math.max(state.activityMeta.cachedRecords || 0, state.activity.length);
+
+  if (state.page === "ai" ||
+      (state.page === "inventory" && inventoryChanged) ||
+      (logsChanged && ["overview", "server"].includes(state.page))) {
+    scheduleRender();
+  }
+}
+
 window.minebrain.onSnapshot(snapshot => {
   state.snapshot = snapshot;
   state.statuses = snapshot.processes || state.statuses;
-  state.logs = snapshot.logs || state.logs;
-  state.telemetry = snapshot.telemetry || state.telemetry;
-  state.activity = snapshot.activity || state.activity;
+  if (Array.isArray(snapshot.logs)) state.logs = snapshot.logs;
+  if (Array.isArray(snapshot.telemetry)) state.telemetry = snapshot.telemetry;
+  if (Array.isArray(snapshot.activity)) state.activity = snapshot.activity;
   state.activityMeta = snapshot.activityMeta || state.activityMeta;
-  restoreInventoryFromActivity();
-  render();
+  if (Array.isArray(snapshot.activity)) restoreInventoryFromActivity();
+  scheduleRender();
 });
-window.minebrain.onStatus(value => { if (value.processes) state.statuses = value.processes; render(); });
-window.minebrain.onLog(item => { state.logs.push(item); if (state.logs.length > 500) state.logs.shift(); render(); });
-window.minebrain.onTelemetry(item => { state.telemetry.push(item); if (state.telemetry.length > 500) state.telemetry.shift(); render(); });
-window.minebrain.onActivity(item => {
-  state.activity.push(item);
-  if (state.activity.length > 3000) state.activity.shift();
-  state.activityMeta.cachedRecords = Math.max(state.activityMeta.cachedRecords || 0, state.activity.length);
-  if (item.kind === "telemetry" && item.data?.eventType === "inventory_snapshot" && item.data.data?.slots) {
-    state.inventory = item.data.data;
+window.minebrain.onStatus(value => {
+  if (value.processes) state.statuses = value.processes;
+  scheduleRender();
+});
+window.minebrain.onLog(item => {
+  state.logs.push(item);
+  if (state.logs.length > 500) state.logs.splice(0, state.logs.length - 500);
+  if (["overview", "server"].includes(state.page)) scheduleRender();
+});
+window.minebrain.onTelemetry(item => {
+  state.telemetry.push(item);
+  if (state.telemetry.length > 500) state.telemetry.splice(0, state.telemetry.length - 500);
+  if (item?.eventType === "inventory_snapshot" && item.data?.slots) {
+    state.inventory = item.data;
+    if (state.page === "inventory") scheduleRender();
   }
-  if (state.page === "ai" || state.page === "inventory") render();
 });
-window.minebrain.onUpdate(value => { state.update = value; if (state.page === "settings") render(); });
+window.minebrain.onActivity(receiveActivityBatch);
+window.minebrain.onActivityBatch(receiveActivityBatch);
+window.minebrain.onUpdate(value => {
+  state.update = value;
+  if (state.page === "settings") scheduleRender();
+});
 setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString(); }, 1000);
-setInterval(refresh, 3000);
 refresh();
