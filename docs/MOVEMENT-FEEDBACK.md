@@ -9,7 +9,7 @@ The body agent publishes telemetry for neural-policy movement progress. The Dash
 - Three consecutive no-progress samples emit `policy_movement_stalled`.
 - Repeated short policy actions in the same direction share a short-lived no-progress streak so the one-second action timer does not reset the detector.
 - Horizontal progress after a stall emits `policy_movement_recovered`.
-- A changed movement direction, a long gap, death, respawn, disconnection, or another lifecycle reset clears the previous streak.
+- A direction change resets the no-progress count but preserves a short recovery watch while MINEBRAIN considers another action. A long gap, death, respawn, disconnection, or shutdown clears the watch.
 
 ## Telemetry events
 
@@ -23,4 +23,4 @@ The Mind page shows stall detections and recoveries from its five-minute telemet
 
 ## Important boundary
 
-This feature is diagnostic telemetry only. It does not rotate MINEBRAIN, choose a new direction, break blocks, or force a recovery action. The neural policy remains responsible for selecting the next action. A dashboard status of "rechecking" means a different direction was selected after a stall; fresh position samples are still needed to confirm progress.
+The dashboard panel is a diagnostic view and does not steer MINEBRAIN. Separately, the body agent sends a stall event to the Python brain with the action’s observation sequence. When that sequence matches the pending PPO transition, the reward system applies a one-time -0.20 movement-stall penalty. This teaches the policy that the selected action failed to make progress without telling it which direction to choose. The neural policy remains responsible for the next action. A dashboard status of "rechecking" means a different direction was selected after a stall; fresh position samples are still needed to confirm progress.
