@@ -56,12 +56,12 @@ The release workflow in `.github/workflows/release.yml` runs when a `v*` tag is 
 
 To publish a new version:
 
-1. Increment `version` in `package.json` (for example, `0.2.8` to `0.2.9`).
+1. Increment `version` in `package.json` (for example, `0.2.9` to `0.3.0`).
 2. Commit and push the source changes to the release repository's `main` branch.
 3. Create and push the matching tag:
 
    ```powershell
-   git tag v0.2.9
+   git tag v0.3.0
    git push origin v0.2.9
    ```
 
@@ -82,7 +82,7 @@ Settings live in Electron's user-data folder. The updater changes application fi
 
 ## Current release
 
-The prepared source version is v0.2.9. The sidebar now reads the exact packaged application version from Electron at runtime, so it cannot remain stuck on an old hardcoded version. This release also fixes live and archived inventory restoration and enables PPO training by default for fresh Dashboard settings. It includes the telemetry normalization and performance improvements from v0.2.7:
+The prepared source version is v0.3.0. In addition to the v0.2.9 inventory, training-default, and telemetry improvements, this release introduces a compact operations-console redesign: a denser navigation rail, smaller status cards and panels, tighter activity and inventory rows, clearer focus states, and accessible labels for the collapsed navigation. Existing process controls, settings, backups, telemetry, activity archive, and inventory behavior are preserved. The dashboard window can show all four system metrics and all three service cards in one row at common desktop sizes. The sidebar continues to read the packaged application version directly from Electron.
 
 - Activity records are appended through an asynchronous, bounded buffer.
 - Archive writes are combined into batches instead of blocking the Electron main process per event.
