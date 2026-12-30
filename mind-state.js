@@ -66,7 +66,7 @@
   }
   function derive(activity, nowValue) {
     const now = Number.isFinite(nowValue) ? nowValue : Date.now();
-    const all = (Array.isArray(activity) ? activity : []).map(normalize).filter(Boolean);
+    const all = (Array.isArray(activity) ? activity : []).map(normalize).filter(item => item && (item.type || item.recordType));
     const recent = all.filter(item => item.timeMs === null || (now - item.timeMs <= WINDOW_MS && now - item.timeMs >= -60000));
     const observations = recent.filter(item => item.recordType === "snapshot" || item.type === "observation");
     const events = recent.filter(item => item.recordType !== "snapshot" && item.type && item.type !== "observation");
