@@ -104,7 +104,7 @@ fn append_activity(app: &AppHandle, state: &AppState, kind: &str, data: Value) {
     let item = json!({"kind": kind, "timestamp": stamp, "data": data});
     if let Ok(mut inner) = state.inner.lock() {
         inner.activity.push(item.clone());
-        if inner.activity.len() > ACTIVITY_LIMIT { inner.activity.drain(0..inner.activity.len()-ACTIVITY_LIMIT); }
+        if inner.activity.len() > ACTIVITY_LIMIT { let excess = inner.activity.len() - ACTIVITY_LIMIT; inner.activity.drain(0..excess); }
         if kind == "log" {
             inner.logs.push(item["data"].clone());
             if inner.logs.len() > LOG_LIMIT { inner.logs.remove(0); }
@@ -350,6 +350,26 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     }))
 }
 
+fn spawn_log_reader<R: Read + Send + 'static>(stream: R, app: AppHandle, state_ptr: Arc<Mutex<Inner>>, data_dir: PathBuf, source: String) {
+    thread::spawn(move || {
+        for line in BufReader::new(stream).lines().flatten() {
+            let data = json!({"source":source,"message":line,"level":"info","timestamp":Utc::now().to_rfc3339()});
+            let item = json!({"kind":"log","timestamp":Utc::now().to_rfc3339(),"data":data});
+            if let Ok(mut inner) = state_ptr.lock() {
+                inner.logs.push(data.clone());
+                if inner.logs.len() > LOG_LIMIT { inner.logs.remove(0); }
+                inner.activity.push(item.clone());
+                if inner.activity.len() > ACTIVITY_LIMIT { let excess = inner.activity.len() - ACTIVITY_LIMIT; inner.activity.drain(0..excess); }
+            }
+            let path = activity_path(&data_dir);
+            if let Some(parent) = path.parent() { let _ = fs::create_dir_all(parent); }
+            if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) { let _ = writeln!(file, "{}", item); }
+            let _ = app.emit("app:log", data);
+            let _ = app.emit("app:activity-batch", vec![item]);
+        }
+    });
+}
+
 fn spawn_service(app: &AppHandle, state: &AppState, name: &str, command: &str, args: &[&str], cwd: &str) -> Result<(), String> {
     {
         let inner = state.inner.lock().map_err(|e| e.to_string())?;
@@ -366,26 +386,18 @@ fn spawn_service(app: &AppHandle, state: &AppState, name: &str, command: &str, a
         inner.children.insert(name.into(), child);
         inner.statuses.insert(name.into(), status("starting", &format!("Started {command}"), true, Some(pid)));
     }
-    emit_status(app, &state.inner.lock().map_err(|e|e.to_string())?);
-    for stream in [stdout, stderr].into_iter().flatten() {
-        let app = app.clone();
-        let state_ptr = state.inner.clone();
-        let data_dir = state.data_dir.clone();
-        let source = name.to_string();
-        thread::spawn(move || {
-            for line in BufReader::new(stream).lines().flatten() {
-                let data = json!({"source":source,"message":line,"level":"info","timestamp":Utc::now().to_rfc3339()});
-                let item = json!({"kind":"log","timestamp":Utc::now().to_rfc3339(),"data":data});
-                if let Ok(mut inner) = state_ptr.lock() {
-                    inner.logs.push(data.clone()); if inner.logs.len()>LOG_LIMIT {inner.logs.remove(0);}
-                    inner.activity.push(item.clone()); if inner.activity.len()>ACTIVITY_LIMIT {inner.activity.remove(0);}
-                }
-                let path=activity_path(&data_dir); if let Some(parent)=path.parent(){let _=fs::create_dir_all(parent);}
-                if let Ok(mut f)=fs::OpenOptions::new().create(true).append(true).open(path){let _=writeln!(f,"{}",item);}
-                let _=app.emit("app:log",data);
-                let _=app.emit("app:activity-batch",vec![item]);
-            }
-        });
+    {
+        let inner = state.inner.lock().map_err(|e| e.to_string())?;
+        emit_status(app, &inner);
+    }
+    let state_ptr = state.inner.clone();
+    let data_dir = state.data_dir.clone();
+    let source = name.to_string();
+    if let Some(stream) = stdout {
+        spawn_log_reader(stream, app.clone(), state_ptr.clone(), data_dir.clone(), source.clone());
+    }
+    if let Some(stream) = stderr {
+        spawn_log_reader(stream, app.clone(), state_ptr, data_dir, source);
     }
     log(app,state,"dashboard",format!("{name} process started (PID {pid})."),"info");
     Ok(())
@@ -425,8 +437,7 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             let python=Path::new(&settings.project_dir).join(".venv").join("Scripts").join("python.exe");
             if !python.exists(){return Err(format!("Python environment not found: {}",python.display()));}
             let args=if settings.baseline {vec!["-m","brain.server","--baseline"]}else{vec!["-m","brain.server"]};
-            let refs=args.iter().map(String::as_str).collect::<Vec<_>>();
-            spawn_service(app,state,"brain",python.to_string_lossy().as_ref(),&refs,&settings.project_dir)?;
+            spawn_service(app,state,"brain",python.to_string_lossy().as_ref(),&args,&settings.project_dir)?;
             if !wait_for_port(&settings.host,settings.brain_port,Duration::from_secs(45)){return Err("Python brain did not become ready before timeout.".into());}
             if let Ok(mut i)=state.inner.lock(){let pid=i.children.get("brain").map(Child::id);i.statuses.insert("brain".into(),status("online",if settings.baseline {"Connected · baseline mode"} else {"Connected · training mode"},true,pid));}
         }
