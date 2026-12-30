@@ -168,7 +168,7 @@ function activityCategory(entry) {
   if (type === "inventory_snapshot") return "inventory";
   if (recordType === "decision" || /action_applied|action_rejected|action_started|action_finished/.test(type)) return "actions";
   if (/death|hostile|entity_entered_range|entity_left_range|health_decreased|health_increased|safety_override/.test(type)) return "combat";
-  if (/navigation|path_|goal_|stuck/.test(type)) return "navigation";
+  if (/navigation|path_|goal_|stuck|policy_movement_/.test(type)) return "navigation";
   if (/interaction|window|craft|block_/.test(type)) return "interaction";
   if (/ppo|training|checkpoint/.test(type)) return "training";
   if (/error|failed|rejected|kicked|disconnect/.test(type)) return "errors";
