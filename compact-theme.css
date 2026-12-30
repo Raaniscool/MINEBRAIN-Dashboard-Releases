@@ -332,3 +332,10 @@ h1 { margin: 3px 0 0; font-size: 17px; font-weight: 680; letter-spacing: -.025em
   .metrics-grid, .process-grid, .server-summary-grid { grid-template-columns: 1fr; }
   .topbar-actions { gap: 5px; }
 }
+
+
+/* Keep the dashboard's key status cards in one scan line on desktop widths. */
+@media (min-width: 701px) and (max-width: 1200px) {
+  .metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .process-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
