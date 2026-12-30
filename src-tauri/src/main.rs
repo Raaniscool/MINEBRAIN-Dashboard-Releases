@@ -413,7 +413,7 @@ fn save_server_properties(state:State<AppState>,changes:HashMap<String,Value>)->
         if !allowed.contains(&k.as_str()){return Err(format!("Unsupported server property: {k}"));}
         let value=v.as_str().map(str::to_owned).unwrap_or_else(||v.to_string());
         match k.as_str(){
-            "motd" if value.len()>255 || value.contains(['\n','\r'])=>return Err("MOTD must be 255 characters or fewer and cannot contain line breaks.".into()),
+            "motd" if value.len()>255 || (value.contains('\n') || value.contains('\r'))=>return Err("MOTD must be 255 characters or fewer and cannot contain line breaks.".into()),
             "gamemode" if !["survival","creative","adventure","spectator","0","1","2","3"].contains(&value.to_lowercase().as_str())=>return Err("Invalid game mode.".into()),
             "difficulty" if !["peaceful","easy","normal","hard","0","1","2","3"].contains(&value.to_lowercase().as_str())=>return Err("Invalid difficulty.".into()),
             "white-list"|"pvp"|"allow-nether" if !["true","false"].contains(&value.to_lowercase().as_str())=>return Err(format!("{k} must be true or false.")),
@@ -467,7 +467,7 @@ fn create_backup(state:State<AppState>)->Result<Value,String>{
     if port_open(&settings.host,settings.minecraft_port){return Err("Stop the Minecraft server before creating a backup.".into());}
     let (_,props)=read_properties(&settings.server_dir);
     let world=props.get("level-name").cloned().unwrap_or_else(||"world".into());
-    if world.contains("..")||world.contains(['/', '\\', ':']){return Err("Unsafe level-name in server.properties.".into());}
+    if world.contains("..")||(world.contains('/') || world.contains('\\') || world.contains(':')){return Err("Unsafe level-name in server.properties.".into());}
     let world_dir=Path::new(&settings.server_dir).join(&world);
     if !world_dir.is_dir(){return Err(format!("World folder not found: {}",world_dir.display()));}
     fs::create_dir_all(&settings.backups_dir).map_err(|e|e.to_string())?;
