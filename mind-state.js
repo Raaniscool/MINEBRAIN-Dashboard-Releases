@@ -108,11 +108,23 @@
     const latestStall = events.slice().reverse().find(item => item.type === "policy_movement_stalled") || null;
     const latestRecovery = events.slice().reverse().find(item => item.type === "policy_movement_recovered") || null;
     const latestMovementSignal = events.slice().reverse().find(item => item.type === "policy_movement_stalled" || item.type === "policy_movement_recovered") || null;
+    const movementActionIndex = latestMovementAction ? events.indexOf(latestMovementAction) : -1;
+    const movementSignalIndex = latestMovementSignal ? events.indexOf(latestMovementSignal) : -1;
+    const actionGroup = latestMovementAction
+      ? ({ forward: "forward", forward_jump: "forward", backward: "backward", strafe_left: "left", strafe_right: "right" })[String(latestMovementAction.data.action_name || latestMovementAction.data.policy_action_name || "")]
+      : null;
+    const stalledGroup = latestStall
+      ? String(latestStall.data.movement_group || ({ forward: "forward", forward_jump: "forward", backward: "backward", strafe_left: "left", strafe_right: "right" })[String(latestStall.data.action_name || "")] || "")
+      : "";
     let movementStatus = "waiting";
-    if (latestMovementAction && (!latestMovementSignal || (latestMovementAction.timeMs || 0) > (latestMovementSignal.timeMs || 0))) {
-      movementStatus = latestMovementSignal ? "rechecking" : "monitoring";
-    } else if (latestMovementSignal) {
-      movementStatus = latestMovementSignal.type === "policy_movement_stalled" ? "stalled" : "recovered";
+    if (latestStall && events.indexOf(latestStall) > events.indexOf(latestRecovery)) {
+      movementStatus = movementActionIndex > movementSignalIndex && actionGroup && stalledGroup && actionGroup !== stalledGroup
+        ? "rechecking"
+        : "stalled";
+    } else if (latestRecovery) {
+      movementStatus = movementActionIndex > movementSignalIndex ? "monitoring" : "recovered";
+    } else if (latestMovementAction) {
+      movementStatus = "monitoring";
     }
     const movement = {
       status: movementStatus,
