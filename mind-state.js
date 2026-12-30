@@ -162,7 +162,7 @@
       { id: "satisfaction", label: "Satisfaction", value: available ? satisfaction : null, reason: successes
         ? successes + " verified placements, breaks, or completed interactions in the recent window."
         : "No verified successful outcome has been recorded recently." },
-      { id: "frustration", label: "Frustration", value: available ? frustration : null, reason: failures
+      { id: "frustration", label: "Frustration", value: available ? frustration : null, reason: failures || movementStalls
         ? failures + " failed, rejected, interrupted, or unverified actions and " + movementStalls + " stalled movement sequences in the recent window."
         : "Few recent action-failure signals." },
       { id: "excitement", label: "Excitement", value: available ? excitement : null, reason: novelEntities || verifiedPlacements || successes
