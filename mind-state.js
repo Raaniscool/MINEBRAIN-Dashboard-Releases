@@ -100,14 +100,14 @@
     const failures = count("action_rejected") + count("interaction_failed") + count("interaction_action_rejected")
       + count("block_place_failed") + count("block_place_unverified") + count("block_break_failed")
       + count("block_break_unverified") + count("block_break_interrupted") + count("block_autonomy_cycle_failed")
-      + count("navigation_start_failed") + Math.min(3, movementStalls);
+      + count("navigation_start_failed");
     const movementStalls = count("policy_movement_stalled");
     const movementRecoveries = count("policy_movement_recovered");
     const movementActions = new Set(["forward", "forward_jump", "backward", "strafe_left", "strafe_right"]);
     const latestMovementAction = events.slice().reverse().find(item => item.type === "action_applied" && movementActions.has(String(item.data.action_name || item.data.policy_action_name || ""))) || null;
     const latestStall = events.slice().reverse().find(item => item.type === "policy_movement_stalled") || null;
     const latestRecovery = events.slice().reverse().find(item => item.type === "policy_movement_recovered") || null;
-    const latestMovementSignal = [latestStall, latestRecovery].filter(Boolean).sort((a, b) => (a.timeMs || 0) - (b.timeMs || 0)).slice(-1)[0] || null;
+    const latestMovementSignal = events.slice().reverse().find(item => item.type === "policy_movement_stalled" || item.type === "policy_movement_recovered") || null;
     let movementStatus = "waiting";
     if (latestMovementAction && (!latestMovementSignal || (latestMovementAction.timeMs || 0) > (latestMovementSignal.timeMs || 0))) {
       movementStatus = latestMovementSignal ? "rechecking" : "monitoring";
@@ -151,7 +151,7 @@
         ? successes + " verified placements, breaks, or completed interactions in the recent window."
         : "No verified successful outcome has been recorded recently." },
       { id: "frustration", label: "Frustration", value: available ? frustration : null, reason: failures
-        ? failures + " failed, rejected, interrupted, or unverified actions, including " + movementStalls + " stalled movement sequences, in the recent window."
+        ? failures + " failed, rejected, interrupted, or unverified actions and " + movementStalls + " stalled movement sequences in the recent window."
         : "Few recent action-failure signals." },
       { id: "excitement", label: "Excitement", value: available ? excitement : null, reason: novelEntities || verifiedPlacements || successes
         ? novelEntities + " new entity detections, " + verifiedPlacements + " verified placements, and " + successes + " successful outcomes."
