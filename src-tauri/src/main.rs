@@ -355,7 +355,10 @@ fn spawn_service(app: &AppHandle, state: &AppState, name: &str, command: &str, a
         let inner = state.inner.lock().map_err(|e| e.to_string())?;
         if inner.children.contains_key(name) { return Ok(()); }
     }
-    let mut child = Command::new(command).args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("Could not start {name}: {e}"))?;
+    let mut builder = Command::new(command);
+    builder.args(args).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if name == "body" { builder.env("MINEBRAIN_DASHBOARD", "1"); }
+    let mut child = builder.spawn().map_err(|e| format!("Could not start {name}: {e}"))?;
     let pid = child.id();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
@@ -388,6 +391,18 @@ fn spawn_service(app: &AppHandle, state: &AppState, name: &str, command: &str, a
     Ok(())
 }
 
+fn external_body_pid() -> Option<u32> {
+    #[cfg(windows)] {
+        let script = "$p = Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" | Where-Object { $_.CommandLine -match 'body_agent\\.js' } | Select-Object -First 1 -ExpandProperty ProcessId; if ($p) { $p }";
+        let output = Command::new("powershell.exe").args(["-NoProfile","-NonInteractive","-Command",script]).output().ok()?;
+        return String::from_utf8_lossy(&output.stdout).trim().parse().ok();
+    }
+    #[cfg(not(windows))] {
+        let output = Command::new("pgrep").args(["-f","body_agent.js"]).output().ok()?;
+        return String::from_utf8_lossy(&output.stdout).lines().next()?.trim().parse().ok();
+    }
+}
+
 fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String> {
     let settings = state.inner.lock().map_err(|e|e.to_string())?.settings.clone();
     match name {
@@ -416,6 +431,10 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             if let Ok(mut i)=state.inner.lock(){let pid=i.children.get("brain").map(Child::id);i.statuses.insert("brain".into(),status("online",if settings.baseline {"Connected · baseline mode"} else {"Connected · training mode"},true,pid));}
         }
         "body" => {
+            if let Some(pid)=external_body_pid() {
+                if let Ok(mut i)=state.inner.lock(){i.statuses.insert("body".into(),status("external","MINEBRAIN body is already running outside Dashboard",false,Some(pid)));}
+                return Ok(());
+            }
             if !port_open(&settings.host,settings.brain_port){return Err("Python brain is not listening. Start the brain first.".into());}
             let body=Path::new(&settings.project_dir).join("src").join("body_agent.js");
             if !body.exists(){return Err(format!("Body agent not found: {}",body.display()));}
