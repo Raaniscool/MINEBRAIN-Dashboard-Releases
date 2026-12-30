@@ -208,6 +208,8 @@ function activitySummary(entry) {
   }
   if (type === "entity_entered_range") return `${data.entity_name || data.name || "Entity"} entered detection range${Number.isFinite(Number(data.distance)) ? `  |  ${Number(data.distance).toFixed(1)} blocks away` : ""}`;
   if (type === "entity_left_range") return `${data.entity_name || data.name || "Entity"} left detection range`;
+  if (type === "policy_movement_stalled") return `Movement stalled: ${data.action_name || data.movement_group || "movement"} made no horizontal progress across ${data.consecutive_no_progress_samples || "several"} checks`;
+  if (type === "policy_movement_recovered") return `Movement resumed: ${data.action_name || data.movement_group || "movement"} moved ${Number(data.distance_moved || 0).toFixed(2)} blocks horizontally`;
   if (type === "action_applied") return `Executed ${data.executed_action || data.action_name || "an action"}`;
   if (type === "death") return `MINEBRAIN died${data.message ? `  |  ${data.message}` : ""}`;
   if (type === "health_decreased") return `Health decreased${data.health != null ? `  |  now ${data.health}` : ""}`;
