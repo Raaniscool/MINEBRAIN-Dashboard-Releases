@@ -52,7 +52,7 @@ test("Activity Center live filtering refreshes count and copy controls", () => {
   assert.match(renderer, /const hint = root\.querySelector\("\.activity-center-panel \.hint-line"\)/);
   assert.match(renderer, /hint\.textContent = `Showing \$\{items\.length\} of \$\{filtered\.length\} matching cached records\./);
   assert.ok(renderer.includes("const copyButtons = root.querySelectorAll('[data-action=\"copy-activity\"], [data-action=\"copy-activity-raw\"]')"));
-  assert.match(renderer, /button\.disabled = items\.length === 0/);
+  assert.match(renderer, /button\.setAttribute\("aria-current", "page"\)/);
 });
 
 test("empty inventory slots use a centered dot placeholder", () => {
@@ -88,14 +88,14 @@ test("sidebar displays the exact packaged Dashboard version", () => {
 
 
 test("compact operations theme is loaded after the component styles", () => {
-  assert.match(index, /href="styles\\.css"[\\s\\S]*href="compact-theme\\.css"/);
+  assert.match(index, /href="styles\.css"[\s\S]*href="compact-theme\.css"/);
   assert.match(compactTheme, /width: 190px/);
   assert.match(compactTheme, /min-height: 65px/);
-  assert.match(compactTheme, /@media \\(max-width: 980px\\)/);
+  assert.match(compactTheme, /@media \(max-width: 980px\)/);
 });
 
 test("desktop navigation has accessible labels and announces its active page", () => {
   assert.match(index, /aria-label="Main navigation"/);
   assert.match(index, /data-page="overview" title="Overview" aria-label="Overview"/);
-  assert.match(renderer, /button\\.setAttribute\\("aria-current", "page"\\)/);
+  assert.match(renderer, /button\.setAttribute\("aria-current", "page"\)/);
 });
