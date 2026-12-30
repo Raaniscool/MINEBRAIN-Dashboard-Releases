@@ -339,3 +339,44 @@ h1 { margin: 3px 0 0; font-size: 17px; font-weight: 680; letter-spacing: -.025em
   .metrics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .process-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* MINEBRAIN Mind: evidence-led emotion signal monitor */
+.mind-top-grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr); gap:10px; align-items:stretch; }
+.mind-current-panel { background:radial-gradient(circle at 88% 12%,#1b3b3e 0,transparent 38%),linear-gradient(145deg,#14232b,#0f191f); }
+.mind-dominant-name { margin-top:12px; color:#e8f5ef; font-size:26px; font-weight:780; letter-spacing:-.04em; }
+.mind-dominant-value { margin-top:1px; color:#a9e8c1; font-size:36px; font-weight:820; letter-spacing:-.06em; }
+.mind-dominant-value span { margin-left:3px; color:#7f9e94; font-size:14px; }
+.mind-current-panel > p { min-height:34px; margin:7px 0 14px; color:#9eb2aa; font-size:10px; line-height:1.5; }
+.mind-coverage { display:flex; justify-content:space-between; gap:10px; margin-top:13px; color:#829a91; font-size:9px; }
+.mind-coverage strong { color:#c0d7ca; }
+.mind-vital-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 15px; }
+.mind-vital-grid small,.mind-vital-grid strong { display:block; }
+.mind-vital-grid small { margin-bottom:4px; color:#77928a; font-size:8px; text-transform:uppercase; letter-spacing:.08em; }
+.mind-vital-grid strong { color:#e1eee7; font-size:12px; overflow-wrap:anywhere; }
+.mind-data-counts { display:flex; justify-content:space-between; gap:10px; margin-top:14px; padding-top:10px; border-top:1px solid #263d3d; color:#78918b; font-size:8px; }
+.mind-emotion-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px; margin:0 0 12px; }
+.mind-emotion-card { --mind-color:#83d6ba; min-width:0; padding:12px; background:linear-gradient(145deg,#111f25,#0e181e); border:1px solid #2a4143; border-radius:8px; }
+.mind-curiosity { --mind-color:#79c8f4; }
+.mind-caution { --mind-color:#efaa72; }
+.mind-satisfaction { --mind-color:#79d6a7; }
+.mind-frustration { --mind-color:#d98eac; }
+.mind-excitement { --mind-color:#b39af2; }
+.mind-emotion-top { display:flex; align-items:center; justify-content:space-between; gap:6px; color:#c8d9d2; font-size:10px; font-weight:700; }
+.mind-emotion-top strong { color:var(--mind-color); font-size:15px; font-variant-numeric:tabular-nums; }
+.mind-track { height:5px; margin-top:9px; overflow:hidden; background:#26383b; border-radius:6px; }
+.mind-track span { display:block; height:100%; background:var(--mind-color,#83d6ba); border-radius:6px; transition:width .25s ease; }
+.mind-emotion-card p { min-height:48px; margin:9px 0 0; color:#829a93; font-size:8px; line-height:1.45; overflow-wrap:anywhere; }
+.mind-history-list { display:grid; gap:0; }
+.mind-history-row { display:grid; grid-template-columns:12px minmax(0,1fr); gap:10px; padding:8px 0; }
+.mind-history-dot { width:7px; height:7px; margin:5px 0 0 2px; background:#81d9bf; border-radius:50%; box-shadow:0 0 8px #81d9bf55; position:relative; }
+.mind-history-row:not(:last-child) .mind-history-dot:after { content:""; position:absolute; top:9px; left:3px; width:1px; height:calc(100% + 14px); background:#31504a; }
+.mind-history-content { min-width:0; padding-bottom:7px; border-bottom:1px solid #213638; }
+.mind-history-row:last-child .mind-history-content { border-bottom:0; }
+.mind-history-head { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+.mind-history-head strong { color:#d7e8df; font-size:10px; }
+.mind-history-head time { color:#718983; font-size:8px; white-space:nowrap; }
+.mind-history-content p { margin:4px 0; color:#849c93; font-size:9px; line-height:1.4; }
+.mind-history-emotion { color:#9bd6bf; font-size:8px; letter-spacing:.03em; }
+@media (max-width:1250px) { .mind-emotion-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:980px) { .mind-top-grid { grid-template-columns:1fr; } .mind-emotion-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:560px) { .mind-emotion-grid { grid-template-columns:1fr; } .mind-history-head { flex-direction:column; gap:3px; } }
