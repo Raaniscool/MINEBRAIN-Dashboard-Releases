@@ -114,3 +114,11 @@ test("Mind page labels its values as telemetry-based estimates", () => {
   assert.match(renderer, /not a claim that the agent subjectively feels emotions/);
   assert.match(renderer, /window\.MinebrainMind\.derive\(state\.activity\)/);
 });
+
+test("Mind page renders neural-policy movement stall and recovery telemetry", () => {
+  assert.match(renderer, /<h3>Movement feedback<\/h3>/);
+  assert.match(renderer, /policy_movement_stalled|movement\.stallCount/);
+  assert.match(renderer, /movement\.recoveryCount/);
+  assert.match(renderer, /The neural policy still chooses MINEBRAIN/);
+  assert.match(compactTheme, /Neural-policy movement feedback/);
+});
