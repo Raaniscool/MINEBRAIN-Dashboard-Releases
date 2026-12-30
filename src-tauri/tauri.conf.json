@@ -30,6 +30,11 @@
     ],
     "shortDescription": "MINEBRAIN local operations dashboard",
     "longDescription": "A compact native desktop control center for a local Minecraft server and MINEBRAIN.",
-    "category": "Utility"
+    "category": "Utility",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   }
 }
