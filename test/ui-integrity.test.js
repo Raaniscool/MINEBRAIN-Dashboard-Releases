@@ -122,3 +122,17 @@ test("Mind page renders neural-policy movement stall and recovery telemetry", ()
   assert.match(renderer, /The neural policy still chooses MINEBRAIN/);
   assert.match(compactTheme, /Neural-policy movement feedback/);
 });
+
+test("Mind page renders neural-policy movement stall and recovery telemetry", () => {
+  assert.match(renderer, /<h3>Movement feedback<\\/h3>/);
+  assert.match(renderer, /movement\\.stallCount/);
+  assert.match(renderer, /movement\\.recoveryCount/);
+  assert.match(renderer, /policy_movement_stalled/);
+  assert.match(renderer, /policy_movement_recovered/);
+  assert.match(renderer, /The neural policy still chooses MINEBRAIN/);
+  assert.match(compactTheme, /Neural-policy movement feedback/);
+});
+
+test("Activity Center classifies movement feedback as navigation", () => {
+  assert.match(renderer, /policy_movement_\\/\.test\(type\)\) return "navigation"/);
+});
