@@ -346,7 +346,7 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             let refs=args.iter().map(String::as_str).collect::<Vec<_>>();
             spawn_service(app,state,"brain",python.to_string_lossy().as_ref(),&refs,&settings.project_dir)?;
             if !wait_for_port(&settings.host,settings.brain_port,Duration::from_secs(45)){return Err("Python brain did not become ready before timeout.".into());}
-            if let Ok(mut i)=state.inner.lock(){i.statuses.insert("brain".into(),status("online",if settings.baseline {"Connected · baseline mode"} else {"Connected · training mode"},true,i.children.get("brain").map(Child::id)));}
+            if let Ok(mut i)=state.inner.lock(){let pid=i.children.get("brain").map(Child::id);i.statuses.insert("brain".into(),status("online",if settings.baseline {"Connected · baseline mode"} else {"Connected · training mode"},true,pid));}
         }
         "body" => {
             if !port_open(&settings.host,settings.brain_port){return Err("Python brain is not listening. Start the brain first.".into());}
