@@ -50,3 +50,10 @@ test("ignores telemetry older than the live five-minute window", () => {
   const mind = derive([telemetry("death", {}, -6 * 60 * 1000)], now);
   assert.equal(mind.available, false);
 });
+test("ordinary Dashboard process logs do not count as emotion telemetry", () => {
+  const mind = derive([
+    { kind: "log", timestamp: new Date(now).toISOString(), data: { source: "body", message: "Body process started", level: "info" } }
+  ], now);
+  assert.equal(mind.available, false);
+  assert.equal(mind.dominant, null);
+});
