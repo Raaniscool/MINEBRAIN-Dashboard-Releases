@@ -426,7 +426,12 @@ function render() {
   })) : null;
 
   $("#page-title").textContent = TITLES[state.page] || "Overview";
-  document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.page === state.page));
+  document.querySelectorAll(".nav-item").forEach(button => {
+    const active = button.dataset.page === state.page;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   if (state.page === "overview") renderOverview();
   else if (state.page === "server") renderServer();
   else if (state.page === "ai") renderAi();
