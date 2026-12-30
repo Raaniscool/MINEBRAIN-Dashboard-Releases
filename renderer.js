@@ -18,7 +18,7 @@ const state = {
   update: { status: "not-configured", message: "Updates are not configured." }
 };
 
-const TITLES = { overview: "Overview", server: "Server management", ai: "Activity Center", inventory: "Live Inventory", backups: "World backups", system: "System resources", settings: "Settings" };
+const TITLES = { overview: "Overview", server: "Server management", ai: "Activity Center", mind: "Mind", inventory: "Live Inventory", backups: "World backups", system: "System resources", settings: "Settings" };
 const activityEntryIds = new WeakMap();
 const activityEntriesById = new Map();
 let nextActivityEntryId = 0;
@@ -310,6 +310,46 @@ function renderAi() {
     </article>`;
 }
 
+
+function renderMind() {
+  const mind = window.MinebrainMind
+    ? window.MinebrainMind.derive(state.activity)
+    : { available: false, emotions: [], history: [], coverage: 0, coverageLabel: "Unavailable", eventCount: 0, observationCount: 0 };
+  const dominant = mind.dominant;
+  const emotionCards = (mind.emotions || []).map(item => {
+    const value = item.value === null || item.value === undefined ? null : Number(item.value);
+    const valueText = value === null ? "--" : value + "%";
+    const width = value === null ? 0 : Math.max(0, Math.min(100, value));
+    return "<article class=\"mind-emotion-card mind-" + esc(item.id) + "\">"
+      + "<div class=\"mind-emotion-top\"><span>" + esc(item.label) + "</span><strong>" + valueText + "</strong></div>"
+      + "<div class=\"mind-track\"><span style=\"width:" + width + "%\"></span></div>"
+      + "<p>" + esc(item.reason) + "</p></article>";
+  }).join("");
+  const history = (mind.history || []).map(item => {
+    return "<div class=\"mind-history-row\"><span class=\"mind-history-dot\"></span><div class=\"mind-history-content\">"
+      + "<div class=\"mind-history-head\"><strong>" + esc(item.title) + "</strong><time>" + esc(time(item.timestamp)) + "</time></div>"
+      + "<p>" + esc(item.detail) + "</p><span class=\"mind-history-emotion\">" + esc(item.emotion) + "</span>"
+      + "</div></div>";
+  }).join("");
+  const healthText = mind.health === null || mind.health === undefined ? "--" : mind.health + " / 20";
+  const hungerText = mind.hunger === null || mind.hunger === undefined ? "--" : mind.hunger + " / 20";
+  const threatText = mind.nearestHostile
+    ? esc(mind.nearestHostile.name) + (mind.nearestHostile.distance === null ? "" : " · " + mind.nearestHostile.distance.toFixed(1) + " blocks")
+    : "None currently reported";
+  root.innerHTML = "<div class=\"page-intro\"><div><h2>MINEBRAIN Mind</h2><p>Emotion-like signals estimated from MINEBRAIN activity, observations, and verified outcomes. This is a telemetry-based model, not a claim that the agent subjectively feels emotions.</p></div><span class=\"subtle-tag\">LIVE SIGNAL MODEL · " + (mind.available ? "ACTIVE" : "WAITING") + "</span></div>"
+    + "<section class=\"mind-top-grid\"><article class=\"panel mind-current-panel\"><div class=\"sub-label\">LEADING INTERNAL SIGNAL</div>"
+    + (dominant ? "<div class=\"mind-dominant-name\">" + esc(dominant.label) + "</div><div class=\"mind-dominant-value\">" + dominant.value + "<span>%</span></div><p>" + esc(dominant.reason) + "</p>" : "<div class=\"mind-dominant-name\">Waiting for telemetry</div><p>Start MINEBRAIN and wait for its first observations or recorded events. The dashboard will not invent emotion values when no data is available.</p>")
+    + "<div class=\"mind-coverage\"><span>Telemetry coverage</span><strong>" + esc(mind.coverageLabel || "Waiting") + " · " + Number(mind.coverage || 0) + "%</strong></div><div class=\"mind-track\"><span style=\"width:" + Number(mind.coverage || 0) + "%\"></span></div></article>"
+    + "<article class=\"panel mind-vitals-panel\"><div class=\"panel-heading\"><div><h3>Context signals</h3><p>Latest values reported by the body agent</p></div></div>"
+    + "<div class=\"mind-vital-grid\"><div><small>Health</small><strong>" + esc(healthText) + "</strong></div><div><small>Hunger</small><strong>" + esc(hungerText) + "</strong></div><div><small>Nearby hostiles</small><strong>" + esc(mind.nearbyHostiles ?? "--") + "</strong></div><div><small>Nearest threat</small><strong>" + threatText + "</strong></div></div>"
+    + "<div class=\"mind-data-counts\"><span>" + Number(mind.observationCount || 0) + " observations</span><span>" + Number(mind.eventCount || 0) + " events · last " + Number(mind.windowMinutes || 5) + " min</span></div></article></section>"
+    + "<div class=\"section-heading\"><div><h3>Current emotion-like signals</h3><p>Values are heuristic estimates based on recent telemetry. Each card shows the evidence behind its estimate.</p></div></div>"
+    + "<section class=\"mind-emotion-grid\">" + (emotionCards || "<article class=\"panel empty-state\">No emotion signals available yet.</article>") + "</section>"
+    + "<article class=\"panel mind-history-panel\"><div class=\"panel-heading\"><div><h3>Emotion history</h3><p>Recent events that can shift MINEBRAIN internal-state estimates.</p></div><span class=\"count-badge\">" + (mind.history || []).length + " signals</span></div>"
+    + (history ? "<div class=\"mind-history-list\">" + history + "</div>" : "<div class=\"empty-state\">No emotion-shaping events recorded yet. The timeline will populate when MINEBRAIN encounters something, changes health, completes an action, or runs into a failure.</div>")
+    + "<div class=\"hint-line\">The model uses recent five-minute telemetry. Curiosity can rise with novel entities, varied actions, movement between observed areas, or verified exploration-marker placement. Caution responds to nearby hostiles and negative health events. Success and failure indicators use recorded outcomes rather than assuming every action worked.</div></article>";
+}
+
 function inventoryIcon(name = "") {
   const value = String(name).toLowerCase();
   if (/sword|trident|mace/.test(value)) return "\u2694\uFE0F";
@@ -435,6 +475,7 @@ function render() {
   if (state.page === "overview") renderOverview();
   else if (state.page === "server") renderServer();
   else if (state.page === "ai") renderAi();
+  else if (state.page === "mind") renderMind();
   else if (state.page === "inventory") renderInventory();
   else if (state.page === "backups") renderBackups();
   else if (state.page === "system") renderSystem();
@@ -662,7 +703,7 @@ window.minebrain.onActivityBatch(items => {
   }
   state.activityMeta.cachedRecords = Math.max(state.activityMeta.cachedRecords || 0, state.activity.length);
   if (state.page === "ai") appendActivityBatchToFeed(items);
-  else if (["overview", "server", "inventory"].includes(state.page)) scheduleRender();
+  else if (["overview", "server", "mind", "inventory"].includes(state.page)) scheduleRender();
 });
 window.minebrain.onUpdate(value => { state.update = value; if (state.page === "settings") render(); });
 setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString(); }, 1000);
