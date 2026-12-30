@@ -99,3 +99,18 @@ test("desktop navigation has accessible labels and announces its active page", (
   assert.match(index, /data-page="overview" title="Overview" aria-label="Overview"/);
   assert.match(renderer, /button\.setAttribute\("aria-current", "page"\)/);
 });
+
+
+test("Mind page is wired into the sidebar and Tauri frontend", () => {
+  assert.match(index, /data-page="mind" title="Mind" aria-label="Mind"/);
+  assert.match(renderer, /mind: "Mind"/);
+  assert.match(renderer, /else if \(state\.page === "mind"\) renderMind\(\)/);
+  assert.match(index, /src="mind-state\.js"/);
+  assert.match(compactTheme, /MINEBRAIN Mind: evidence-led emotion signal monitor/);
+});
+
+test("Mind page labels its values as telemetry-based estimates", () => {
+  assert.match(renderer, /Emotion-like signals estimated from MINEBRAIN activity/);
+  assert.match(renderer, /not a claim that the agent subjectively feels emotions/);
+  assert.match(renderer, /window\.MinebrainMind\.derive\(state\.activity\)/);
+});
