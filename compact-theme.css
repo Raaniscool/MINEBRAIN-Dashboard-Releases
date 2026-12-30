@@ -380,3 +380,25 @@ h1 { margin: 3px 0 0; font-size: 17px; font-weight: 680; letter-spacing: -.025em
 @media (max-width:1250px) { .mind-emotion-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:980px) { .mind-top-grid { grid-template-columns:1fr; } .mind-emotion-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:560px) { .mind-emotion-grid { grid-template-columns:1fr; } .mind-history-head { flex-direction:column; gap:3px; } }
+
+
+/* Neural-policy movement feedback */
+.mind-movement-panel { margin: 0 0 12px; padding: 13px 14px; }
+.mind-movement-panel .panel-heading { margin-bottom: 7px; }
+.mind-movement-status {
+  flex: 0 0 auto; padding: 5px 8px; border: 1px solid #344a4a;
+  border-radius: 5px; color: #a9c1b8; background: #14221f;
+  font-size: 8px; font-weight: 800; letter-spacing: .09em;
+}
+.mind-movement-stalled { color: #f0b2a9; border-color: #70413e; background: #2b1b1d; }
+.mind-movement-rechecking { color: #e9d29b; border-color: #62532e; background: #282417; }
+.mind-movement-recovered { color: #a9e5bd; border-color: #35654f; background: #14271f; }
+.mind-movement-monitoring { color: #9ed2e8; border-color: #315569; background: #14232d; }
+.mind-movement-summary { margin: 5px 0 11px; color: #9aada7; font-size: 10px; line-height: 1.45; }
+.mind-movement-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.mind-movement-metrics > div { min-width: 0; padding: 9px 10px; border: 1px solid #293e42; border-radius: 6px; background: #0b171c; }
+.mind-movement-metrics small, .mind-movement-metrics strong { display: block; }
+.mind-movement-metrics small { margin-bottom: 5px; color: #78928a; font-size: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.mind-movement-metrics strong { color: #dcebe3; font-size: 13px; overflow-wrap: anywhere; text-transform: capitalize; }
+@media (max-width: 980px) { .mind-movement-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 560px) { .mind-movement-metrics { grid-template-columns: 1fr; } .mind-movement-panel .panel-heading { align-items: flex-start; flex-direction: column; } }
