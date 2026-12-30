@@ -1,12 +1,9 @@
-name: Build and publish Windows dashboard
+name: Build and publish compact Windows dashboard
 
 on:
   push:
     tags:
       - "v*"
-  # Creating a v-prefixed release branch starts the same publish workflow.
-  # This allows the release action to create the matching Git tag when direct tag creation is unavailable.
-  create:
   workflow_dispatch:
 
 permissions:
@@ -18,81 +15,43 @@ concurrency:
 
 jobs:
   release:
-    if: github.event_name != 'create' || (github.ref_type == 'branch' && startsWith(github.ref_name, 'v'))
     runs-on: windows-latest
     steps:
       - name: Check out dashboard source
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
       - name: Install dependencies
         run: npm install
-
-      - name: Run tests
+      - name: Run dashboard tests
         run: npm test
-
-      # Build both targets in one electron-builder invocation so dist is not recreated between them.
-      - name: Build installer and portable app without publishing
-        run: npm run dist:win -- --publish never
-
-      - name: Verify artifacts and generate updater manifest
+      - name: Check Rust backend
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Build compact Tauri installer
+        run: npm run tauri:build
+      - name: Verify installer and version
         shell: pwsh
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ("v$version" -ne "${{ github.ref_name }}") {
             throw "Tag ${{ github.ref_name }} does not match package version $version."
           }
-
-          $installerName = "MINEBRAIN-Dashboard-$version-x64.exe"
-          $installerPath = Join-Path "dist" $installerName
-          $blockmapPath = "$installerPath.blockmap"
-          $portableName = "MINEBRAIN-Dashboard-$version-Portable.exe"
-          $portablePath = Join-Path "dist" $portableName
-
-          if (-not (Test-Path $installerPath)) { throw "Installer missing: $installerPath" }
-          if (-not (Test-Path $blockmapPath)) { throw "Blockmap missing: $blockmapPath" }
-          if (-not (Test-Path $portablePath)) { throw "Portable build missing: $portablePath" }
-
-          $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path $installerPath))
-          $sha512 = [Convert]::ToBase64String([System.Security.Cryptography.SHA512]::HashData($bytes))
-          $size = (Get-Item $installerPath).Length
-          $releaseDate = [DateTime]::UtcNow.ToString("o")
-
-          $manifest = @"
-          version: $version
-          files:
-            - url: $installerName
-              sha512: $sha512
-              size: $size
-          path: $installerName
-          sha512: $sha512
-          releaseDate: '$releaseDate'
-          "@
-
-          [System.IO.File]::WriteAllText(
-            (Join-Path "dist" "latest.yml"),
-            $manifest,
-            [System.Text.UTF8Encoding]::new($false)
-          )
-
-          Write-Host "Generated dist/latest.yml for $installerName"
-          Get-ChildItem dist -File | Select-Object Name, Length
-
-      - name: Publish installer, portable app, and updater metadata
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          if (-not $installer) { throw "Tauri NSIS installer was not produced." }
+          $sizeMb = [math]::Round($installer.Length / 1MB, 2)
+          Write-Host "Installer: $($installer.Name), $sizeMb MB"
+          if ($installer.Length -gt 50MB) { Write-Host "::warning::Installer exceeds the 50 MB target." }
+      - name: Publish Windows installer
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           target_commitish: main
           name: MINEBRAIN Dashboard ${{ github.ref_name }}
-          files: |
-            dist/MINEBRAIN-Dashboard-*-x64.exe
-            dist/MINEBRAIN-Dashboard-*-x64.exe.blockmap
-            dist/MINEBRAIN-Dashboard-*-Portable.exe
-            dist/latest.yml
+          files: src-tauri/target/release/bundle/nsis/*.exe
           fail_on_unmatched_files: true
           overwrite_files: true
           token: ${{ secrets.GITHUB_TOKEN }}
