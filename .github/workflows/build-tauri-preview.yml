@@ -28,6 +28,8 @@ jobs:
         run: npm install
       - name: Run dashboard tests
         run: npm test
+      - name: Prepare Tauri frontend
+        run: npm run prepare:tauri
       - name: Check Rust backend
         run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Build Windows NSIS installer
