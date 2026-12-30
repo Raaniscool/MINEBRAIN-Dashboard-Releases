@@ -15,6 +15,7 @@ test("does not invent emotion values without telemetry", () => {
   assert.equal(mind.available, false);
   assert.equal(mind.dominant, null);
   assert.equal(mind.emotions.every(item => item.value === null), true);
+  assert.equal(mind.movement.status, "waiting");
 });
 test("hostile detection and low health increase the caution estimate", () => {
   const mind = derive([
@@ -45,6 +46,38 @@ test("rejected and failed actions increase the frustration estimate", () => {
   ], now);
   assert.ok(mind.emotions.find(item => item.id === "frustration").value >= 50);
   assert.ok(mind.history.some(item => item.emotion === "Frustration"));
+});
+test("a repeated same-direction movement remains marked stalled", () => {
+  const mind = derive([
+    telemetry("action_applied", { action_name: "forward_jump" }, -4000),
+    telemetry("policy_movement_stalled", { action_name: "forward_jump", movement_group: "forward", consecutive_no_progress_samples: 3 }, -3000),
+    telemetry("action_applied", { action_name: "forward_jump" }, -2000),
+    telemetry("policy_movement_action_ended", { action_name: "forward_jump", stalled: true }, -1000)
+  ], now);
+  assert.equal(mind.movement.status, "stalled");
+  assert.equal(mind.movement.stallCount, 1);
+  assert.equal(mind.movement.lastActionName, "forward_jump");
+  assert.equal(mind.movement.lastNoProgressSamples, 3);
+  assert.ok(mind.emotions.find(item => item.id === "frustration").value > 4);
+  assert.ok(mind.history.some(item => /Movement progress stalled/.test(item.title)));
+});
+test("a different direction after a stall is shown as rechecking", () => {
+  const mind = derive([
+    telemetry("policy_movement_stalled", { action_name: "forward_jump", movement_group: "forward", consecutive_no_progress_samples: 3 }, -2000),
+    telemetry("action_applied", { action_name: "strafe_left" }, -1000)
+  ], now);
+  assert.equal(mind.movement.status, "rechecking");
+  assert.equal(mind.movement.lastActionName, "strafe_left");
+});
+test("a recovered movement signal is shown and appears in history", () => {
+  const mind = derive([
+    telemetry("policy_movement_stalled", { action_name: "forward_jump", movement_group: "forward", consecutive_no_progress_samples: 3 }, -2000),
+    telemetry("policy_movement_recovered", { action_name: "strafe_left", movement_group: "left", distance_moved: 0.46 }, -1000)
+  ], now);
+  assert.equal(mind.movement.status, "recovered");
+  assert.equal(mind.movement.stallCount, 1);
+  assert.equal(mind.movement.recoveryCount, 1);
+  assert.ok(mind.history.some(item => /Movement progress resumed/.test(item.title)));
 });
 test("ignores telemetry older than the live five-minute window", () => {
   const mind = derive([telemetry("death", {}, -6 * 60 * 1000)], now);
