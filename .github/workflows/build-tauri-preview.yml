@@ -1,0 +1,49 @@
+name: Build compact Tauri Windows dashboard
+
+on:
+  push:
+    branches:
+      - "work/tauri-compact-dashboard-20261229"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install JavaScript dependencies
+        run: npm install
+      - name: Run dashboard tests
+        run: npm test
+      - name: Check Rust backend
+        run: cargo check --manifest-path src-tauri/Cargo.toml
+      - name: Build Windows NSIS installer
+        run: npm run tauri:build
+      - name: Verify installer size
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          if (-not $installer) { throw "Tauri NSIS installer was not produced." }
+          $sizeMb = [math]::Round($installer.Length / 1MB, 2)
+          Write-Host "Installer size: $sizeMb MB"
+          if ($installer.Length -gt 50MB) { Write-Host "::warning::Installer exceeds the 50 MB target." }
+      - name: Upload compact Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MINEBRAIN-Dashboard-0.4.0-Tauri-Windows
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
