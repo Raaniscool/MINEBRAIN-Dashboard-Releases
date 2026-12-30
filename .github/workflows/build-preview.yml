@@ -1,0 +1,60 @@
+name: Build Windows dashboard preview
+
+on:
+  push:
+    branches:
+      - "work/compact-ops-dashboard-20261229"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out dashboard source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run dashboard tests
+        run: npm test
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check main.js
+          node --check preload.js
+          node --check renderer.js
+          node --check lib/telemetry-buffer.js
+          node --check lib/telemetry-receiver.js
+
+      - name: Build Windows installer and portable executable
+        run: npm run dist:win -- --publish never
+
+      - name: Verify Windows packages
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $installer = "dist/MINEBRAIN-Dashboard-$version-x64.exe"
+          $portable = "dist/MINEBRAIN-Dashboard-$version-Portable.exe"
+          if (-not (Test-Path $installer)) { throw "Installer missing: $installer" }
+          if (-not (Test-Path $portable)) { throw "Portable executable missing: $portable" }
+          Get-ChildItem dist -File | Select-Object Name, Length
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MINEBRAIN-Dashboard-0.3.0-Windows
+          path: |
+            dist/MINEBRAIN-Dashboard-0.3.0-x64.exe
+            dist/MINEBRAIN-Dashboard-0.3.0-Portable.exe
+          if-no-files-found: error
+          retention-days: 14
