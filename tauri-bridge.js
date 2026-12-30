@@ -53,4 +53,15 @@
     onActivityBatch: callback => subscribe("app:activity-batch", callback),
     onUpdate: callback => subscribe("app:update", callback)
   };
+
+  // The native shell refreshes the full snapshot through Tauri commands.
+  // This mirrors Electron's periodic snapshot event without bundling Node or Chromium.
+  setInterval(async () => {
+    try {
+      const snapshot = await call("get_state");
+      for (const fn of callbacks.get("app:snapshot") || []) fn(snapshot);
+    } catch (error) {
+      console.warn("Dashboard refresh failed:", error);
+    }
+  }, 5000);
 })();
