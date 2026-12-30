@@ -128,7 +128,17 @@ fn log(app: &AppHandle, state: &AppState, source: &str, message: impl Into<Strin
 }
 
 fn port_open(host: &str, port: u16) -> bool {
-    TcpStream::connect_timeout(&format!("{host}:{port}").parse().unwrap_or_else(|_| "127.0.0.1:0".parse().unwrap()), Duration::from_millis(500)).is_ok()
+    let address = format!("{host}:{port}");
+    address.parse().ok().map(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()).unwrap_or(false)
+}
+
+fn wait_for_port(host: &str, port: u16, timeout: Duration) -> bool {
+    let started = std::time::Instant::now();
+    while started.elapsed() < timeout {
+        if port_open(host, port) { return true; }
+        thread::sleep(Duration::from_millis(500));
+    }
+    false
 }
 
 fn read_properties(dir: &str) -> (bool, HashMap<String, String>) {
@@ -250,7 +260,11 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     let minecraft = port_open(&settings.host, settings.minecraft_port);
     let mut statuses = statuses;
     if minecraft && statuses["server"].status == "stopped" { statuses.insert("server".into(), status("external", "Minecraft server detected on the network", false, None)); }
+    if minecraft && statuses["server"].managed { let pid=statuses["server"].pid; statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,pid)); }
+    if !minecraft && statuses["server"].managed && statuses["server"].status=="online" { statuses.insert("server".into(),status("stopped","Minecraft server is offline",false,None)); }
     if brain && statuses["brain"].status == "stopped" { statuses.insert("brain".into(), status("external", "Python brain detected on port", false, None)); }
+    if brain && statuses["brain"].managed { let pid=statuses["brain"].pid; statuses.insert("brain".into(),status("online","Python brain is connected",true,pid)); }
+    if !brain && statuses["brain"].managed && statuses["brain"].status=="online" { statuses.insert("brain".into(),status("stopped","Python brain is offline",false,None)); }
     if let Ok(mut inner) = state.inner.lock() { inner.statuses = statuses.clone(); }
     let _ = app.emit("app:status", json!({"processes":statuses,"settings":settings}));
     Ok(json!({
@@ -318,7 +332,8 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             if !settings.start_server {return Err("Enable server startup in Settings or start the server separately.".into());}
             if !Path::new(&settings.server_dir).join("server.jar").exists(){return Err(format!("server.jar not found in {}",settings.server_dir));}
             spawn_service(app,state,"server",&settings.java_command,&["-Xms1G","-Xmx2G","-jar","server.jar","nogui"],&settings.server_dir)?;
-            if let Ok(mut i)=state.inner.lock(){i.server_started_at=Some(now_ms());}
+            if !wait_for_port(&settings.host,settings.minecraft_port,Duration::from_secs(150)){return Err("Minecraft server did not become ready before timeout.".into());}
+            if let Ok(mut i)=state.inner.lock(){i.server_started_at=Some(now_ms());i.statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,i.children.get("server").map(Child::id)));}
         }
         "brain" => {
             if port_open(&settings.host,settings.brain_port) {
@@ -330,6 +345,8 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             let args=if settings.baseline {vec!["-m","brain.server","--baseline"]}else{vec!["-m","brain.server"]};
             let refs=args.iter().map(String::as_str).collect::<Vec<_>>();
             spawn_service(app,state,"brain",python.to_string_lossy().as_ref(),&refs,&settings.project_dir)?;
+            if !wait_for_port(&settings.host,settings.brain_port,Duration::from_secs(45)){return Err("Python brain did not become ready before timeout.".into());}
+            if let Ok(mut i)=state.inner.lock(){i.statuses.insert("brain".into(),status("online",if settings.baseline {"Connected · baseline mode"} else {"Connected · training mode"},true,i.children.get("brain").map(Child::id)));}
         }
         "body" => {
             if !port_open(&settings.host,settings.brain_port){return Err("Python brain is not listening. Start the brain first.".into());}
