@@ -132,6 +132,66 @@ fn port_open(host: &str, port: u16) -> bool {
     address.parse().ok().map(|addr| TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_ok()).unwrap_or(false)
 }
 
+fn push_varint(mut value: u32, out: &mut Vec<u8>) {
+    loop {
+        if value & !0x7f == 0 { out.push(value as u8); return; }
+        out.push(((value & 0x7f) | 0x80) as u8);
+        value >>= 7;
+    }
+}
+
+fn read_varint(stream: &mut TcpStream) -> Result<u32,String> {
+    let mut result=0u32;
+    for index in 0..5 {
+        let mut byte=[0u8;1];stream.read_exact(&mut byte).map_err(|e|e.to_string())?;
+        result |= ((byte[0]&0x7f) as u32) << (7*index);
+        if byte[0]&0x80==0{return Ok(result);}
+    }
+    Err("Invalid Minecraft status packet length.".into())
+}
+
+fn write_mc_string(value:&str,out:&mut Vec<u8>){
+    let bytes=value.as_bytes();push_varint(bytes.len() as u32,out);out.extend_from_slice(bytes);
+}
+
+fn flatten_motd(value:&Value)->String{
+    if let Some(s)=value.as_str(){return s.to_string();}
+    let mut out=value.get("text").and_then(Value::as_str).unwrap_or("").to_string();
+    if let Some(extra)=value.get("extra").and_then(Value::as_array){for item in extra{out.push_str(&flatten_motd(item));}}
+    out
+}
+
+fn minecraft_status(host:&str,port:u16)->Value{
+    let address=format!("{host}:{port}");
+    let Ok(addr)=address.parse() else{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});};
+    let Ok(mut stream)=TcpStream::connect_timeout(&addr,Duration::from_millis(900)) else{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});};
+    let _=stream.set_read_timeout(Some(Duration::from_millis(1200)));
+    let _=stream.set_write_timeout(Some(Duration::from_millis(1200)));
+    let mut handshake=Vec::new();push_varint(0,&mut handshake);push_varint(765,&mut handshake);write_mc_string(host,&mut handshake);handshake.extend_from_slice(&port.to_be_bytes());push_varint(1,&mut handshake);
+    let mut packet=Vec::new();push_varint(handshake.len() as u32,&mut packet);packet.extend(handshake);packet.extend_from_slice(&[1,0]);
+    if stream.write_all(&packet).is_err(){return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});}
+    let Ok(length)=read_varint(&mut stream) else{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});};
+    if length>1024*1024{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});}
+    let mut frame=vec![0u8;length as usize];if stream.read_exact(&mut frame).is_err(){return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});}
+    let mut cursor=0usize;
+    while cursor<frame.len() && frame[cursor]&0x80!=0{cursor+=1;}cursor+=1;
+    let mut string_len=0u32;let mut shift=0;
+    loop{if cursor>=frame.len()||shift>28{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});}let byte=frame[cursor];cursor+=1;string_len|=((byte&0x7f) as u32)<<shift;if byte&0x80==0{break;}shift+=7;}
+    if cursor+string_len as usize>frame.len(){return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});}
+    let Ok(doc)=serde_json::from_slice::<Value>(&frame[cursor..cursor+string_len as usize]) else{return json!({"online":false,"playersOnline":0,"playersMax":0,"players":[],"version":"Offline","motd":""});};
+    let players=&doc["players"];
+    json!({
+        "online":true,
+        "version":doc["version"]["name"].as_str().unwrap_or("Unknown"),
+        "protocol":doc["version"]["protocol"],
+        "playersOnline":players["online"].as_u64().unwrap_or(0),
+        "playersMax":players["max"].as_u64().unwrap_or(0),
+        "players":players["sample"].as_array().cloned().unwrap_or_default().iter().take(50).map(|p|p["name"].as_str().unwrap_or("Unknown")).collect::<Vec<_>>(),
+        "motd":flatten_motd(&doc["description"]),
+        "favicon":doc["favicon"].is_string()
+    })
+}
+
 fn wait_for_port(host: &str, port: u16, timeout: Duration) -> bool {
     let started = std::time::Instant::now();
     while started.elapsed() < timeout {
@@ -257,7 +317,8 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     };
     let (exists, properties) = read_properties(&settings.server_dir);
     let brain = port_open(&settings.host, settings.brain_port);
-    let minecraft = port_open(&settings.host, settings.minecraft_port);
+    let server_info = minecraft_status(&settings.host, settings.minecraft_port);
+    let minecraft = server_info["online"].as_bool().unwrap_or(false);
     let mut statuses = statuses;
     if minecraft && statuses["server"].status == "stopped" { statuses.insert("server".into(), status("external", "Minecraft server detected on the network", false, None)); }
     if minecraft && statuses["server"].managed { let pid=statuses["server"].pid; statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,pid)); }
@@ -269,7 +330,7 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     let _ = app.emit("app:status", json!({"processes":statuses,"settings":settings}));
     Ok(json!({
         "processes": statuses,
-        "server": {"online": minecraft, "playersOnline": 0, "playersMax": 0, "players": [], "version": if minecraft {"Online"} else {"Offline"}, "motd": ""},
+        "server": server_info,
         "properties": properties,
         "propertiesExist": exists,
         "system": system_metrics(),
@@ -291,7 +352,6 @@ fn spawn_service(app: &AppHandle, state: &AppState, name: &str, command: &str, a
     let pid = child.id();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let stdin = child.stdin.take();
     if let Ok(mut inner) = state.inner.lock() {
         inner.children.insert(name.into(), child);
         inner.statuses.insert(name.into(), status("starting", &format!("Started {command}"), true, Some(pid)));
@@ -518,9 +578,9 @@ fn save_settings(state:State<AppState>,updates:Value)->Result<Settings,String>{
 fn check_paths(state:State<AppState>)->Value{
     let s=state.inner.lock().unwrap().settings.clone();let p=Path::new(&s.project_dir);let d=Path::new(&s.server_dir);
     json!({
-        "projectDir":{"path":s.project_dir,"exists":p.exists(),"bodyAgent":p.join("src/body_agent.js").exists(),"pythonEnvironment":p.join(".venv/Scripts/python.exe").exists()},
-        "serverDir":{"path":s.server_dir,"exists":d.exists(),"serverJar":d.join("server.jar").exists(),"properties":d.join("server.properties").exists()},
-        "backupsDir":{"path":s.backups_dir,"exists":Path::new(&s.backups_dir).exists()}
+        "projectDir":{"path":s.project_dir.clone(),"exists":p.exists(),"bodyAgent":p.join("src/body_agent.js").exists(),"pythonEnvironment":p.join(".venv/Scripts/python.exe").exists()},
+        "serverDir":{"path":s.server_dir.clone(),"exists":d.exists(),"serverJar":d.join("server.jar").exists(),"properties":d.join("server.properties").exists()},
+        "backupsDir":{"path":s.backups_dir.clone(),"exists":Path::new(&s.backups_dir).exists()}
     })
 }
 
