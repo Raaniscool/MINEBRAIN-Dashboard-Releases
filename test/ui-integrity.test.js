@@ -10,6 +10,7 @@ const renderer = fs.readFileSync(path.join(root, "renderer.js"), "utf8");
 const main = fs.readFileSync(path.join(root, "main.js"), "utf8");
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
 const index = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const compactTheme = fs.readFileSync(path.join(root, "compact-theme.css"), "utf8");
 const preload = fs.readFileSync(path.join(root, "preload.js"), "utf8");
 
 const c = (...codes) => String.fromCharCode(...codes);
@@ -83,4 +84,18 @@ test("sidebar displays the exact packaged Dashboard version", () => {
   assert.match(preload, /getAppVersion:\s*\(\) => ipcRenderer\.invoke\("app:get-version"\)/);
   assert.match(renderer, /await window\.minebrain\.getAppVersion\(\)/);
   assert.match(renderer, /versionLabel\.textContent = version \?/);
+});
+
+
+test("compact operations theme is loaded after the component styles", () => {
+  assert.match(index, /href="styles\\.css"[\\s\\S]*href="compact-theme\\.css"/);
+  assert.match(compactTheme, /width: 190px/);
+  assert.match(compactTheme, /min-height: 65px/);
+  assert.match(compactTheme, /@media \\(max-width: 980px\\)/);
+});
+
+test("desktop navigation has accessible labels and announces its active page", () => {
+  assert.match(index, /aria-label="Main navigation"/);
+  assert.match(index, /data-page="overview" title="Overview" aria-label="Overview"/);
+  assert.match(renderer, /button\\.setAttribute\\("aria-current", "page"\\)/);
 });
