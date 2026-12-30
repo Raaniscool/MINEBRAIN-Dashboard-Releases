@@ -4,7 +4,8 @@
   "version": "0.4.0",
   "identifier": "com.minebrain.dashboard",
   "build": {
-    "frontendDist": ".."
+    "beforeBuildCommand": "npm run prepare:tauri",
+    "frontendDist": "../frontend"
   },
   "app": {
     "windows": [
@@ -19,13 +20,16 @@
     ],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "shortDescription": "MINEBRAIN local operations dashboard",
     "longDescription": "A compact native desktop control center for a local Minecraft server and MINEBRAIN.",
     "category": "Utility"
   }
-}
+}\n
