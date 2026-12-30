@@ -314,7 +314,7 @@ function renderAi() {
 function renderMind() {
   const mind = window.MinebrainMind
     ? window.MinebrainMind.derive(state.activity)
-    : { available: false, emotions: [], history: [], coverage: 0, coverageLabel: "Unavailable", eventCount: 0, observationCount: 0 };
+    : { available: false, emotions: [], history: [], movement: { status: "waiting", lastActionName: null, stallCount: 0, recoveryCount: 0, lastNoProgressSamples: 0 }, coverage: 0, coverageLabel: "Unavailable", eventCount: 0, observationCount: 0 };
   const dominant = mind.dominant;
   const emotionCards = (mind.emotions || []).map(item => {
     const value = item.value === null || item.value === undefined ? null : Number(item.value);
@@ -336,6 +336,36 @@ function renderMind() {
   const threatText = mind.nearestHostile
     ? esc(mind.nearestHostile.name) + (mind.nearestHostile.distance === null ? "" : " · " + mind.nearestHostile.distance.toFixed(1) + " blocks")
     : "None currently reported";
+  const movement = mind.movement || {};
+  const movementStatus = ["stalled", "rechecking", "recovered", "monitoring", "waiting"].includes(movement.status)
+    ? movement.status
+    : "waiting";
+  const movementLabels = {
+    stalled: "STALLED",
+    rechecking: "RECHECKING",
+    recovered: "PROGRESS RESUMED",
+    monitoring: "MONITORING",
+    waiting: "WAITING FOR DATA"
+  };
+  const movementSummaries = {
+    stalled: "Repeated actions in the same direction have not produced enough horizontal movement. MINEBRAIN has not yet recorded a successful recovery.",
+    rechecking: "MINEBRAIN selected a different movement direction after the stall. Waiting for fresh position samples to confirm whether it is making progress.",
+    recovered: "Horizontal movement resumed after a previously detected stall.",
+    monitoring: "Movement actions are appearing in telemetry. No stall has been confirmed in the current movement sequence.",
+    waiting: "No neural-policy movement feedback has been recorded yet."
+  };
+  const movementActionText = movement.lastActionName ? movement.lastActionName.replace(/_/g, " ") : "--";
+  const movementNoProgressText = movement.lastNoProgressSamples ? String(movement.lastNoProgressSamples) + " checks" : "--";
+  const movementPanel = "<section class=\"panel mind-movement-panel\">"
+    + "<div class=\"panel-heading\"><div><h3>Movement feedback</h3><p>Horizontal progress from neural-policy movement actions</p></div>"
+    + "<span class=\"mind-movement-status mind-movement-" + movementStatus + "\">" + movementLabels[movementStatus] + "</span></div>"
+    + "<p class=\"mind-movement-summary\">" + esc(movementSummaries[movementStatus]) + "</p>"
+    + "<div class=\"mind-movement-metrics\">"
+    + "<div><small>Last movement action</small><strong>" + esc(movementActionText) + "</strong></div>"
+    + "<div><small>Stall detections · 5 min</small><strong>" + Number(movement.stallCount || 0) + "</strong></div>"
+    + "<div><small>Recoveries · 5 min</small><strong>" + Number(movement.recoveryCount || 0) + "</strong></div>"
+    + "<div><small>No-progress checks</small><strong>" + esc(movementNoProgressText) + "</strong></div>"
+    + "</div><div class=\"hint-line\">This is movement telemetry, not an automatic steering system. The neural policy still chooses MINEBRAIN's next action.</div></section>";
   root.innerHTML = "<div class=\"page-intro\"><div><h2>MINEBRAIN Mind</h2><p>Emotion-like signals estimated from MINEBRAIN activity, observations, and verified outcomes. This is a telemetry-based model, not a claim that the agent subjectively feels emotions.</p></div><span class=\"subtle-tag\">LIVE SIGNAL MODEL · " + (mind.available ? "ACTIVE" : "WAITING") + "</span></div>"
     + "<section class=\"mind-top-grid\"><article class=\"panel mind-current-panel\"><div class=\"sub-label\">LEADING INTERNAL SIGNAL</div>"
     + (dominant ? "<div class=\"mind-dominant-name\">" + esc(dominant.label) + "</div><div class=\"mind-dominant-value\">" + dominant.value + "<span>%</span></div><p>" + esc(dominant.reason) + "</p>" : "<div class=\"mind-dominant-name\">Waiting for telemetry</div><p>Start MINEBRAIN and wait for its first observations or recorded events. The dashboard will not invent emotion values when no data is available.</p>")
@@ -343,6 +373,7 @@ function renderMind() {
     + "<article class=\"panel mind-vitals-panel\"><div class=\"panel-heading\"><div><h3>Context signals</h3><p>Latest values reported by the body agent</p></div></div>"
     + "<div class=\"mind-vital-grid\"><div><small>Health</small><strong>" + esc(healthText) + "</strong></div><div><small>Hunger</small><strong>" + esc(hungerText) + "</strong></div><div><small>Nearby hostiles</small><strong>" + esc(mind.nearbyHostiles ?? "--") + "</strong></div><div><small>Nearest threat</small><strong>" + threatText + "</strong></div></div>"
     + "<div class=\"mind-data-counts\"><span>" + Number(mind.observationCount || 0) + " observations</span><span>" + Number(mind.eventCount || 0) + " events · last " + Number(mind.windowMinutes || 5) + " min</span></div></article></section>"
+    + movementPanel
     + "<div class=\"section-heading\"><div><h3>Current emotion-like signals</h3><p>Values are heuristic estimates based on recent telemetry. Each card shows the evidence behind its estimate.</p></div></div>"
     + "<section class=\"mind-emotion-grid\">" + (emotionCards || "<article class=\"panel empty-state\">No emotion signals available yet.</article>") + "</section>"
     + "<article class=\"panel mind-history-panel\"><div class=\"panel-heading\"><div><h3>Emotion history</h3><p>Recent events that can shift MINEBRAIN internal-state estimates.</p></div><span class=\"count-badge\">" + (mind.history || []).length + " signals</span></div>"
