@@ -555,18 +555,6 @@ fn main() {
         .setup(|app|{
             let state=app.state::<AppState>();
             initialize(app.handle(),&state);
-            let handle=app.handle().clone();
-            let state_ptr=state.inner.clone();
-            let data_dir=state.data_dir.clone();
-            thread::spawn(move||loop{
-                thread::sleep(Duration::from_secs(5));
-                let statuses=state_ptr.lock().map(|i|i.statuses.clone()).unwrap_or_default();
-                let _=handle.emit("app:snapshot",json!({
-                    "processes":statuses,
-                    "settings":state_ptr.lock().map(|i|i.settings.clone()).ok(),
-                    "activityMeta":{"sizeBytes":fs::metadata(activity_path(&data_dir)).map(|m|m.len()).unwrap_or(0)}
-                }));
-            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
