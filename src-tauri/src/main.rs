@@ -312,7 +312,14 @@ fn start_telemetry_listener(app: AppHandle, inner: Arc<Mutex<Inner>>, data_dir: 
 
 fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     let (settings, statuses, logs, telemetry, activity, server_started_at) = {
-        let inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let mut inner = state.inner.lock().map_err(|e| e.to_string())?;
+        let finished = inner.children.iter_mut().filter_map(|(name, child)| {
+            child.try_wait().ok().flatten().map(|exit| (name.clone(), exit.success()))
+        }).collect::<Vec<_>>();
+        for (name, success) in finished {
+            inner.children.remove(&name);
+            inner.statuses.insert(name, status(if success {"stopped"} else {"error"}, if success {"Process exited."} else {"Process exited unexpectedly."}, false, None));
+        }
         (inner.settings.clone(), inner.statuses.clone(), inner.logs.clone(), inner.telemetry.clone(), inner.activity.clone(), inner.server_started_at)
     };
     let (exists, properties) = read_properties(&settings.server_dir);
@@ -322,10 +329,10 @@ fn snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
     let mut statuses = statuses;
     if minecraft && statuses["server"].status == "stopped" { statuses.insert("server".into(), status("external", "Minecraft server detected on the network", false, None)); }
     if minecraft && statuses["server"].managed { let pid=statuses["server"].pid; statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,pid)); }
-    if !minecraft && statuses["server"].managed && statuses["server"].status=="online" { statuses.insert("server".into(),status("stopped","Minecraft server is offline",false,None)); }
+    if !minecraft && statuses["server"].managed && ["online","stopping","starting"].contains(&statuses["server"].status.as_str()) { statuses.insert("server".into(),status("stopped","Minecraft server is offline",false,None)); }
     if brain && statuses["brain"].status == "stopped" { statuses.insert("brain".into(), status("external", "Python brain detected on port", false, None)); }
     if brain && statuses["brain"].managed { let pid=statuses["brain"].pid; statuses.insert("brain".into(),status("online","Python brain is connected",true,pid)); }
-    if !brain && statuses["brain"].managed && statuses["brain"].status=="online" { statuses.insert("brain".into(),status("stopped","Python brain is offline",false,None)); }
+    if !brain && statuses["brain"].managed && ["online","stopping","starting"].contains(&statuses["brain"].status.as_str()) { statuses.insert("brain".into(),status("stopped","Python brain is offline",false,None)); }
     if let Ok(mut inner) = state.inner.lock() { inner.statuses = statuses.clone(); }
     let _ = app.emit("app:status", json!({"processes":statuses,"settings":settings}));
     Ok(json!({
@@ -413,6 +420,7 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             let body=Path::new(&settings.project_dir).join("src").join("body_agent.js");
             if !body.exists(){return Err(format!("Body agent not found: {}",body.display()));}
             spawn_service(app,state,"body",&settings.node_command,&["src/body_agent.js"],&settings.project_dir)?;
+            if let Ok(mut i)=state.inner.lock(){let pid=i.children.get("body").map(Child::id);i.statuses.insert("body".into(),status("online","MINEBRAIN body process is running",true,pid));}
         }
         _=>return Err(format!("Unknown process: {name}"))
     }
@@ -595,7 +603,7 @@ fn browse_folder(state:State<AppState>,key:String)->Result<Option<String>,String
 
 #[tauri::command]
 fn check_updates(state:State<AppState>)->Value{
-    let v=json!({"status":"manual","message":"Tauri build: automatic updater is not configured yet. Check the GitHub Releases page for a newer installer."});
+    let v=json!({"status":"available","message":"Tauri build uses manual updates. Open GitHub Releases to check for and download a newer installer."});
     if let Ok(mut i)=state.inner.lock(){i.update_state=v.clone();}v
 }
 #[tauri::command]
