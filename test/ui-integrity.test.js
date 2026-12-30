@@ -116,14 +116,6 @@ test("Mind page labels its values as telemetry-based estimates", () => {
 });
 
 test("Mind page renders neural-policy movement stall and recovery telemetry", () => {
-  assert.match(renderer, /<h3>Movement feedback<\/h3>/);
-  assert.match(renderer, /policy_movement_stalled|movement\.stallCount/);
-  assert.match(renderer, /movement\.recoveryCount/);
-  assert.match(renderer, /The neural policy still chooses MINEBRAIN/);
-  assert.match(compactTheme, /Neural-policy movement feedback/);
-});
-
-test("Mind page renders neural-policy movement stall and recovery telemetry", () => {
   assert.match(renderer, /<h3>Movement feedback<\\/h3>/);
   assert.match(renderer, /movement\\.stallCount/);
   assert.match(renderer, /movement\\.recoveryCount/);
@@ -134,5 +126,5 @@ test("Mind page renders neural-policy movement stall and recovery telemetry", ()
 });
 
 test("Activity Center classifies movement feedback as navigation", () => {
-  assert.match(renderer, /policy_movement_\\/\.test\(type\)\) return "navigation"/);
+  assert.ok(renderer.includes('if (/navigation|path_|goal_|stuck|policy_movement_/.test(type)) return "navigation";'));
 });
