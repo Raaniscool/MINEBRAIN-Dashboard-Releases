@@ -55,6 +55,10 @@
         return { title: "Interaction completed", detail: String(d.action_name || "Interaction") + " completed successfully.", emotion: "Satisfaction", timestamp: record.timestamp };
       case "block_autonomy_action_finished":
         return { title: d.success ? "Autonomous block action succeeded" : "Autonomous block action ended", detail: String(d.action || d.block_name || d.reason || "Block autonomy cycle"), emotion: d.success ? "Satisfaction" : "Curiosity", timestamp: record.timestamp };
+      case "policy_movement_stalled":
+        return { title: "Movement progress stalled", detail: "Repeated " + String(d.action_name || d.movement_group || "movement") + " actions produced no horizontal progress across " + Number(d.consecutive_no_progress_samples || 0) + " observations.", emotion: "Frustration / reconsideration", timestamp: record.timestamp };
+      case "policy_movement_recovered":
+        return { title: "Movement progress resumed", detail: "MINEBRAIN moved " + Number(d.distance_moved || 0).toFixed(2) + " blocks horizontally after a stall.", emotion: "Progress / satisfaction", timestamp: record.timestamp };
       case "action_applied":
         return { title: "Policy action applied", detail: String(d.action_name || "Action") + (d.safety_overridden ? " · safety override" : ""), emotion: "Activity", timestamp: record.timestamp };
       case "run_started":
@@ -96,7 +100,28 @@
     const failures = count("action_rejected") + count("interaction_failed") + count("interaction_action_rejected")
       + count("block_place_failed") + count("block_place_unverified") + count("block_break_failed")
       + count("block_break_unverified") + count("block_break_interrupted") + count("block_autonomy_cycle_failed")
-      + count("navigation_start_failed");
+      + count("navigation_start_failed") + Math.min(3, movementStalls);
+    const movementStalls = count("policy_movement_stalled");
+    const movementRecoveries = count("policy_movement_recovered");
+    const movementActions = new Set(["forward", "forward_jump", "backward", "strafe_left", "strafe_right"]);
+    const latestMovementAction = events.slice().reverse().find(item => item.type === "action_applied" && movementActions.has(String(item.data.action_name || item.data.policy_action_name || ""))) || null;
+    const latestStall = events.slice().reverse().find(item => item.type === "policy_movement_stalled") || null;
+    const latestRecovery = events.slice().reverse().find(item => item.type === "policy_movement_recovered") || null;
+    const latestMovementSignal = [latestStall, latestRecovery].filter(Boolean).sort((a, b) => (a.timeMs || 0) - (b.timeMs || 0)).slice(-1)[0] || null;
+    let movementStatus = "waiting";
+    if (latestMovementAction && (!latestMovementSignal || (latestMovementAction.timeMs || 0) > (latestMovementSignal.timeMs || 0))) {
+      movementStatus = latestMovementSignal ? "rechecking" : "monitoring";
+    } else if (latestMovementSignal) {
+      movementStatus = latestMovementSignal.type === "policy_movement_stalled" ? "stalled" : "recovered";
+    }
+    const movement = {
+      status: movementStatus,
+      lastActionName: latestMovementAction ? String(latestMovementAction.data.action_name || latestMovementAction.data.policy_action_name || "Movement") : latestMovementSignal ? String(latestMovementSignal.data.action_name || latestMovementSignal.data.movement_group || "Movement") : null,
+      stallCount: movementStalls,
+      recoveryCount: movementRecoveries,
+      lastNoProgressSamples: latestStall ? Number(latestStall.data.consecutive_no_progress_samples || 0) : 0,
+      lastSignalTimestamp: latestMovementSignal ? latestMovementSignal.timestamp : null
+    };
     const hostileEntries = events.filter(item => item.type === "entity_entered_range" && ((item.data.entity || item.data).hostile === true)).length;
     const deaths = count("death"), healthDrops = count("health_decreased"), safetyOverrides = count("safety_override");
     const novelEntities = count("entity_entered_range"), verifiedPlacements = count("block_place_verified");
@@ -109,10 +134,10 @@
     const caution = clamp(4 + hostilePressure + healthPressure + Math.min(18, hostileEntries * 12)
       + Math.min(20, healthDrops * 8) + Math.min(45, deaths * 45) + Math.min(18, safetyOverrides * 12));
     const satisfaction = clamp(5 + Math.min(78, successes * 17) + Math.min(12, count("health_increased") * 4));
-    const frustration = clamp(4 + Math.min(82, failures * 17) + Math.min(18, deaths * 9));
+    const frustration = clamp(4 + Math.min(82, failures * 17) + Math.min(18, deaths * 9) + Math.min(24, movementStalls * 8));
     const excitement = clamp(7 + Math.min(45, novelEntities * 11) + Math.min(25, verifiedPlacements * 12) + Math.min(24, successes * 8));
     const available = recent.length > 0;
-    const coverage = clamp(Math.min(100, events.length * 7 + observations.length * 2 + actionNames.size * 4));
+    const coverage = clamp(Math.min(100, events.length * 7 + observations.length * 2 + actionNames.size * 4 + movementStalls * 3 + movementRecoveries * 3));
     const emotions = [
       { id: "curiosity", label: "Curiosity", value: available ? curiosity : null, reason: actionNames.size || novelEntities || movementRegions > 1 || verifiedPlacements
         ? actionNames.size + " action types, " + novelEntities + " new entity detections, and " + Math.max(0, movementRegions - 1) + " new nearby position zones."
@@ -126,7 +151,7 @@
         ? successes + " verified placements, breaks, or completed interactions in the recent window."
         : "No verified successful outcome has been recorded recently." },
       { id: "frustration", label: "Frustration", value: available ? frustration : null, reason: failures
-        ? failures + " failed, rejected, interrupted, or unverified actions in the recent window."
+        ? failures + " failed, rejected, interrupted, or unverified actions, including " + movementStalls + " stalled movement sequences, in the recent window."
         : "Few recent action-failure signals." },
       { id: "excitement", label: "Excitement", value: available ? excitement : null, reason: novelEntities || verifiedPlacements || successes
         ? novelEntities + " new entity detections, " + verifiedPlacements + " verified placements, and " + successes + " successful outcomes."
@@ -138,7 +163,7 @@
     return {
       available, dominant, emotions, history, coverage, coverageLabel,
       eventCount: events.length, observationCount: observations.length,
-      health, hunger, nearbyHostiles: Math.max(hostileEntities.length, Number(nav.hostile_count) || 0),
+      health, hunger, movement, nearbyHostiles: Math.max(hostileEntities.length, Number(nav.hostile_count) || 0),
       nearestHostile: nearestHostile ? { name: nearestHostile.name || "Unknown", distance: Number.isFinite(nearbyDistance) ? nearbyDistance : null } : null,
       windowMinutes: 5
     };
