@@ -9,7 +9,7 @@ use std::{
     io::{BufRead, BufReader, Read, Write},
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -427,7 +427,11 @@ fn start_one(app: &AppHandle, state: &AppState, name: &str) -> Result<(), String
             if !Path::new(&settings.server_dir).join("server.jar").exists(){return Err(format!("server.jar not found in {}",settings.server_dir));}
             spawn_service(app,state,"server",&settings.java_command,&["-Xms1G","-Xmx2G","-jar","server.jar","nogui"],&settings.server_dir)?;
             if !wait_for_port(&settings.host,settings.minecraft_port,Duration::from_secs(150)){return Err("Minecraft server did not become ready before timeout.".into());}
-            if let Ok(mut i)=state.inner.lock(){i.server_started_at=Some(now_ms());i.statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,i.children.get("server").map(Child::id)));}
+            if let Ok(mut i)=state.inner.lock(){
+                i.server_started_at=Some(now_ms());
+                let pid=i.children.get("server").map(Child::id);
+                i.statuses.insert("server".into(),status("online","Minecraft Java server is accepting connections",true,pid));
+            }
         }
         "brain" => {
             if port_open(&settings.host,settings.brain_port) {
